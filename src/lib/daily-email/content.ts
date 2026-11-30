@@ -132,20 +132,20 @@ export function buildDailyEmail(input: DailyEmailInput): DailyEmail {
   const weekday = dateLabel.split(' ')[0];
 
   const eyebrow = (s: string, color = SAGE) =>
-    `<p style="margin:0 0 10px;color:${color};font-family:${SANS};font-size:11px;font-weight:600;letter-spacing:0.18em;text-transform:uppercase;">${esc(s)}</p>`;
-  const h2 = (s: string) => `<h2 style="margin:0 0 16px;color:${NAVY};font-family:${SERIF};font-size:23px;line-height:1.3;font-weight:400;">${esc(s)}</h2>`;
+    `<p class="t-eyebrow" style="margin:0 0 10px;color:${color};font-family:${SANS};font-size:12px;font-weight:600;letter-spacing:0.18em;text-transform:uppercase;">${esc(s)}</p>`;
+  const h2 = (s: string) => `<h2 class="t-h2" style="margin:0 0 16px;color:${NAVY};font-family:${SERIF};font-size:24px;line-height:1.3;font-weight:400;">${esc(s)}</h2>`;
   const para = (lead: string, s: string) =>
-    `<p style="margin:0 0 16px;color:${INK};font-family:${SERIF};font-size:17px;line-height:1.65;"><strong style="color:${NAVY};font-weight:600;">${esc(lead)}.</strong> ${esc(s)}</p>`;
+    `<p class="t-para" style="margin:0 0 16px;color:${INK};font-family:${SERIF};font-size:18px;line-height:1.65;"><strong style="color:${NAVY};font-weight:600;">${esc(lead)}.</strong> ${esc(s)}</p>`;
   const rule = `<tr><td class="px" style="padding:4px 44px;"><table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td style="border-top:1px solid ${LINE};font-size:0;line-height:0;">&nbsp;</td></tr></table></td></tr>`;
   const section = (inner: string, pad = '32px 44px') => `<tr><td class="px" style="padding:${pad};">${inner}</td></tr>`;
   const items = (list: C.Labeled[], dot: string) =>
     list
       .map(
-        (i) => `<tr><td valign="top" style="padding:0 10px 14px 0;width:8px;"><div style="width:7px;height:7px;margin-top:8px;border-radius:7px;background:${dot};"></div></td><td style="padding:0 0 14px;font-family:${SANS};font-size:14px;line-height:1.55;color:${INK};"><strong style="display:block;color:${NAVY};font-weight:600;">${esc(i.label)}</strong>${esc(i.text)}</td></tr>`
+        (i) => `<tr><td valign="top" style="padding:0 10px 14px 0;width:8px;"><div style="width:7px;height:7px;margin-top:8px;border-radius:7px;background:${dot};"></div></td><td style="padding:0 0 14px;font-family:${SANS};font-size:16px;line-height:1.55;color:${INK};" class="t-list"><strong style="display:block;color:${NAVY};font-weight:600;">${esc(i.label)}</strong>${esc(i.text)}</td></tr>`
       )
       .join('');
   const column = (title: string, list: C.Labeled[], tint: string, edge: string) =>
-    `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:${tint};border-top:3px solid ${edge};border-radius:0 0 12px 12px;"><tr><td style="padding:20px 20px 8px;">${eyebrow(title, NAVY)}<table role="presentation" width="100%" cellpadding="0" cellspacing="0">${items(list, edge)}</table></td></tr></table>`;
+    `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:${tint};border-top:3px solid ${edge};border-radius:0 0 12px 12px;"><tr><td class="col-in" style="padding:20px 20px 8px;">${eyebrow(title, NAVY)}<table role="presentation" width="100%" cellpadding="0" cellspacing="0">${items(list, edge)}</table></td></tr></table>`;
   const button = (href: string, text: string, bg: string, fg: string) =>
     `<a href="${esc(href)}" style="display:inline-block;padding:13px 26px;border-radius:999px;background:${bg};color:${fg};text-decoration:none;font-family:${SANS};font-size:14px;font-weight:600;">${esc(text)}</a>`;
 
@@ -172,7 +172,19 @@ export function buildDailyEmail(input: DailyEmailInput): DailyEmail {
     .col{display:block!important;width:100%!important;padding:0 0 14px!important;}
     .cover h1{font-size:28px!important;}
     .glance td.cell{padding:14px 10px!important;}
-    .glance .v{font-size:17px!important;}
+    .glance .v{font-size:18px!important;}
+    .t-eyebrow{font-size:13px!important;}
+    .t-h2{font-size:26px!important;}
+    .t-para{font-size:19px!important;line-height:1.6!important;}
+    .t-lede{font-size:20px!important;}
+    .t-list{font-size:17px!important;line-height:1.5!important;}
+    .t-pill{font-size:15px!important;}
+    .t-small{font-size:14px!important;}
+    .t-prog{font-size:19px!important;}
+    .t-foot{font-size:14px!important;}
+    .col-in{padding:20px 18px 8px!important;}
+    .win-when{display:block!important;width:auto!important;padding:0 0 8px!important;}
+    .win-text{display:block!important;padding:0 0 22px!important;}
   }
 </style>
 </head>
@@ -202,7 +214,7 @@ export function buildDailyEmail(input: DailyEmailInput): DailyEmail {
 <!-- Greeting and lede -->
 ${section(`
   <p style="margin:0 0 14px;color:${NAVY};font-family:${SERIF};font-size:22px;line-height:1.35;">${esc(hello)}${firstName ? `, ${esc(firstName)}` : ''}.</p>
-  <p style="margin:0;color:${INK};font-family:${SERIF};font-size:18px;line-height:1.65;">Today is ${esc(day.taraPlain)} for you. Your natural focus is <em>${esc(day.moonArea.name.toLowerCase())}</em>: ${esc(day.moonArea.about.toLowerCase())}.</p>
+  <p class="t-lede" style="margin:0;color:${INK};font-family:${SERIF};font-size:19px;line-height:1.65;">Today is ${esc(day.taraPlain)} for you. Your natural focus is <em>${esc(day.moonArea.name.toLowerCase())}</em>: ${esc(day.moonArea.about.toLowerCase())}.</p>
 `, '36px 44px 28px')}
 
 <!-- At a glance -->
@@ -211,9 +223,9 @@ ${section(`
   <tr>${glance
     .map(
       (g, i) => `<td class="cell" width="33%" valign="top" style="padding:16px 18px;${i ? `border-left:1px solid ${LINE};` : ''}">
-      <p style="margin:0 0 4px;color:${MUTED};font-family:${SANS};font-size:11px;letter-spacing:0.12em;text-transform:uppercase;">${esc(g.k)}</p>
+      <p class="t-small" style="margin:0 0 4px;color:${MUTED};font-family:${SANS};font-size:12px;letter-spacing:0.12em;text-transform:uppercase;">${esc(g.k)}</p>
       <p class="v" style="margin:0;color:${NAVY};font-family:${SERIF};font-size:20px;line-height:1.25;">${esc(g.v)}</p>
-      <p style="margin:2px 0 0;color:${MUTED};font-family:${SANS};font-size:12px;">${esc(g.s)}</p></td>`
+      <p class="t-small" style="margin:2px 0 0;color:${MUTED};font-family:${SANS};font-size:13px;">${esc(g.s)}</p></td>`
     )
     .join('')}</tr>
   </table>
@@ -248,13 +260,13 @@ ${section(`
   ${windows
     .map(
       (w) => `<tr>
-      <td valign="top" style="padding:0 16px 18px 0;width:118px;white-space:nowrap;"><span style="display:inline-block;padding:6px 10px;border-radius:8px;background:${w.caution ? '#f3efe8' : '#eef4ea'};color:${NAVY};font-family:${SANS};font-size:13px;font-weight:600;">${esc(w.when)}</span></td>
-      <td valign="top" style="padding:2px 0 18px;font-family:${SANS};font-size:14px;line-height:1.55;color:${INK};"><strong style="display:block;color:${NAVY};font-weight:600;">${esc(w.kicker)}</strong>${esc(w.text)}</td>
+      <td valign="top" class="win-when" style="padding:0 16px 18px 0;width:118px;white-space:nowrap;"><span style="display:inline-block;padding:6px 10px;border-radius:8px;background:${w.caution ? '#f3efe8' : '#eef4ea'};color:${NAVY};font-family:${SANS};font-size:14px;font-weight:600;" class="t-pill">${esc(w.when)}</span></td>
+      <td valign="top" class="win-text" style="padding:2px 0 18px;font-family:${SANS};font-size:16px;line-height:1.55;color:${INK};" class="t-list"><strong style="display:block;color:${NAVY};font-weight:600;">${esc(w.kicker)}</strong>${esc(w.text)}</td>
     </tr>`
     )
     .join('')}
   </table>
-  <p style="margin:0;color:${MUTED};font-family:${SANS};font-size:12px;">From the real sunrise (${t(solar.sunrise)}) and sunset (${t(solar.sunset)}) in ${esc(town)}.</p>
+  <p class="t-small" style="margin:0;color:${MUTED};font-family:${SANS};font-size:13px;">From the real sunrise (${t(solar.sunrise)}) and sunset (${t(solar.sunset)}) in ${esc(town)}.</p>
 `, '32px 44px 32px')}
 
 ${
@@ -268,7 +280,7 @@ ${section(`
     <table role="presentation" width="100%" cellpadding="0" cellspacing="0">
     ${programs
       .map(
-        (x) => `<tr><td style="padding:10px 0;border-top:1px solid rgba(255,255,255,0.14);width:84px;color:${MIST};font-family:${SANS};font-size:11px;letter-spacing:0.14em;text-transform:uppercase;vertical-align:top;">${esc(x.slot)}</td><td style="padding:9px 0;border-top:1px solid rgba(255,255,255,0.14);color:#ffffff;font-family:${SERIF};font-size:17px;line-height:1.4;">${esc(x.name)}</td></tr>`
+        (x) => `<tr><td style="padding:10px 0;border-top:1px solid rgba(255,255,255,0.14);width:84px;color:${MIST};font-family:${SANS};font-size:12px;letter-spacing:0.14em;text-transform:uppercase;vertical-align:top;" class="t-small">${esc(x.slot)}</td><td style="padding:9px 0;border-top:1px solid rgba(255,255,255,0.14);color:#ffffff;font-family:${SERIF};font-size:18px;line-height:1.4;" class="t-prog">${esc(x.name)}</td></tr>`
       )
       .join('')}
     </table>
@@ -281,7 +293,7 @@ ${section(`
 <!-- Sign-off -->
 ${section(`
   <p style="margin:0 0 22px;">${button(links.today, 'Open your full day', '#ffffff', NAVY).replace('background:#ffffff;', `background:#ffffff;border:1.5px solid ${NAVY};`)}</p>
-  <p style="margin:0;color:${INK};font-family:${SERIF};font-size:17px;line-height:1.6;">Have a good ${esc(weekday)}${firstName ? `, ${esc(firstName)}` : ''}.</p>
+  <p class="t-para" style="margin:0;color:${INK};font-family:${SERIF};font-size:18px;line-height:1.6;">Have a good ${esc(weekday)}${firstName ? `, ${esc(firstName)}` : ''}.</p>
   <p style="margin:4px 0 0;color:${MUTED};font-family:${SERIF};font-size:16px;font-style:italic;">Wellness First Global</p>
 `, '4px 44px 40px')}
 
@@ -289,7 +301,7 @@ ${section(`
 
 <!-- Footer -->
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:600px;">
-<tr><td class="px" align="center" style="padding:28px 32px 0;font-family:${SANS};font-size:12px;line-height:1.7;color:${MUTED};">
+<tr><td align="center" class="px t-foot" style="padding:28px 32px 0;font-family:${SANS};font-size:13px;line-height:1.7;color:${MUTED};">
   <p style="margin:0 0 12px;">Made from your own birth details and today’s sky, not a generic horoscope. It describes timing and pace, nothing more.</p>
   <p style="margin:0 0 12px;">You get this because you turned on the daily email in your Wellness Space.<br/>
   <a href="${esc(links.settings)}" style="color:${NAVY};">Change the time or place</a> &nbsp;·&nbsp; <a href="${esc(input.unsubscribeUrl)}" style="color:${NAVY};">Unsubscribe</a></p>
