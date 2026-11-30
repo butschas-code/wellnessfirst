@@ -26,6 +26,10 @@ import { MEMBER_SHOW_RESOURCES, MEMBER_SHOW_WEBINARS } from '@/lib/member/nav';
         </p>
       </header>
 
+      <section id="daily-email" class="scroll-mt-24 py-10 sm:py-12" aria-label="Daily email">
+        <div id="w-ms-daily"><div class="h-40 animate-pulse rounded-2xl bg-ink/[0.05]" aria-hidden="true"></div></div>
+      </section>
+
       <MemberSection
         eyebrow="Life Rhythm · Wellness Waves"
         title="Your rhythm and programs"
@@ -168,6 +172,7 @@ import { MEMBER_SHOW_RESOURCES, MEMBER_SHOW_WEBINARS } from '@/lib/member/nav';
   import { topicLabel } from '@/lib/member/topic-labels';
   import { MEMBER_SHOW_RESOURCES, MEMBER_SHOW_WEBINARS } from '@/lib/member/nav';
   import { fetchRhythmData, profileHtml, programsHtml } from '@/lib/member/rhythm-data';
+  import { mountDailyEmail } from '@/lib/member/daily-email-ui';
 
   onPage((signal) => {
     function esc(s: string): string {
@@ -240,6 +245,10 @@ import { MEMBER_SHOW_RESOURCES, MEMBER_SHOW_WEBINARS } from '@/lib/member/nav';
       const name = displayName(data.profile, session.user.email ?? undefined);
       const nameEl = document.getElementById('w-ms-name');
       if (nameEl) nameEl.textContent = name;
+
+      /* ─── Daily email: featured at the top ─── */
+      const daily = document.getElementById('w-ms-daily');
+      if (daily) void mountDailyEmail(daily, session.access_token, { variant: 'feature' });
 
       /* ─── Life Rhythm and saved programs ─── */
       void fetchRhythmData(session.access_token).then((r) => {

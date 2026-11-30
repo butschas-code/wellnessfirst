@@ -73,32 +73,86 @@ function render(root: HTMLElement, s: Setting) {
   </div>`;
 }
 
-export async function mountDailyEmail(root: HTMLElement, token: string): Promise<void> {
+/** The featured card on the Wellness Space overview: an invitation when off, a status line when on. */
+function renderFeature(root: HTMLElement, s: Setting) {
+  const zone = s.enabled && s.tz ? s.tz : browserZone();
+  const place = s.place ?? todayPlace();
+  const hours = Array.from({ length: 17 }, (_, i) => i + 5)
+    .map((h) => `<option value="${h}"${h === s.sendHour ? ' selected' : ''}>${hourLabel(h)}</option>`)
+    .join('');
+  const select = `<select id="w-de-hour" aria-label="Arrives at" class="rounded-full border border-current/20 bg-white/95 px-3 py-1.5 text-sm text-ink">${hours}</select>`;
+  if (s.enabled) {
+    root.innerHTML = `<div class="rounded-2xl border border-secondary/30 bg-[color-mix(in_srgb,var(--color-secondary)_10%,#fff)] px-6 py-5 sm:px-8">
+      <div class="flex flex-wrap items-center gap-x-6 gap-y-4">
+        <div class="flex min-w-0 flex-1 items-start gap-3">
+          <span aria-hidden="true" class="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-secondary text-white"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg></span>
+          <div class="min-w-0">
+            <p class="font-display text-xl text-ink">Your daily email is on</p>
+            <p class="mt-1 text-sm text-ink-600">Your Today arrives each morning, with key windows for ${place ? esc(place.name.split(',')[0]) : 'your birth place'}.</p>
+          </div>
+        </div>
+        <div class="flex flex-wrap items-center gap-3 text-sm text-ink-600">
+          <label for="w-de-hour">Arrives at</label>${select}<span>${esc(zone)}</span>
+          <button id="w-de-save" type="button" class="rounded-full bg-primary px-4 py-1.5 text-sm font-medium text-white">Save</button>
+          <button id="w-de-off" type="button" class="text-sm text-ink-500 underline underline-offset-4">Turn off</button>
+        </div>
+      </div>
+      <p id="w-de-status" class="mt-3 hidden text-sm" role="status"></p>
+    </div>`;
+    return;
+  }
+  const bits = ['The kind of day it is for you', 'What to focus on, what to keep off your plate', 'Your key windows from the real sunrise', 'Your three Wellness Waves programs'];
+  root.innerHTML = `<div class="overflow-hidden rounded-2xl bg-primary text-white shadow-lg shadow-ink/10" style="background-image:linear-gradient(150deg,#0a2334 0%,#123a52 65%,#2f5a5f 100%)">
+    <div class="grid gap-8 px-6 py-8 sm:px-10 sm:py-10 md:grid-cols-[1.25fr_1fr] md:items-center">
+      <div>
+        <p class="text-[0.65rem] font-semibold uppercase tracking-[0.22em] text-accent">New · Daily email</p>
+        <h2 class="font-display mt-3 text-[1.75rem] leading-tight tracking-tight sm:text-[2rem]">Your Today, in your inbox each morning</h2>
+        <p class="mt-4 max-w-xl text-[0.98rem] leading-relaxed text-white/80">A short, personal read made from your birth details and today’s sky, so you know the shape of your day before it starts.</p>
+        <ul class="mt-5 grid gap-2 text-sm text-white/85 sm:grid-cols-2">${bits.map((b) => `<li class="flex gap-2"><span aria-hidden="true" class="mt-[0.45rem] h-1.5 w-1.5 shrink-0 rounded-full bg-secondary"></span>${b}</li>`).join('')}</ul>
+      </div>
+      <div class="rounded-xl bg-white/[0.07] p-5 ring-1 ring-white/10 sm:p-6">
+        ${
+          s.hasProfile
+            ? `<div class="flex flex-wrap items-center gap-3 text-sm text-white/85"><label for="w-de-hour">Arrives at</label>${select}<span class="text-white/60">${esc(zone)}</span></div>
+        <button id="w-de-on-btn" type="button" class="mt-5 inline-flex min-h-11 w-full items-center justify-center rounded-full bg-secondary px-6 text-[0.95rem] font-semibold text-white hover:bg-secondary-hover">Turn on my daily email</button>
+        <p class="mt-3 text-xs leading-relaxed text-white/60">One email a day. Every email has a one-click unsubscribe link, and you can turn it off here any time.</p>`
+            : `<p class="text-sm leading-relaxed text-white/85">It is made from your birth details. Save them in Life Rhythm first, then turn it on here.</p>
+        <a href="/liferhythm#lr-intake" class="mt-5 inline-flex min-h-11 w-full items-center justify-center rounded-full bg-secondary px-6 text-[0.95rem] font-semibold text-white hover:bg-secondary-hover">Add your birth details</a>`
+        }
+        <p id="w-de-status" class="mt-3 hidden text-sm" role="status"></p>
+      </div>
+    </div>
+  </div>`;
+}
+
+export async function mountDailyEmail(root: HTMLElement, token: string, opts: { variant?: 'full' | 'feature' } = {}): Promise<void> {
+  const draw = opts.variant === 'feature' ? renderFeature : render;
   let setting: Setting;
   try {
     setting = await call(token, 'GET');
   } catch (e) {
-    root.innerHTML = `<p class="text-sm text-ink-600">The daily email setting could not be loaded just now. (${esc((e as Error).message)})</p>`;
+    root.innerHTML = opts.variant === 'feature' ? '' : `<p class="text-sm text-ink-600">The daily email setting could not be loaded just now. (${esc((e as Error).message)})</p>`;
     return;
   }
-  render(root, setting);
+  draw(root, setting);
 
   const status = (msg: string, ok: boolean) => {
     const el = root.querySelector<HTMLElement>('#w-de-status');
     if (!el) return;
     el.textContent = msg;
-    el.className = `mt-4 text-sm ${ok ? 'text-ink-600' : 'text-red-800'}`;
+    const tone = opts.variant === 'feature' && !setting.enabled ? (ok ? 'text-white/80' : 'text-amber-200') : ok ? 'text-ink-600' : 'text-red-800';
+    el.className = `mt-3 text-sm ${tone}`;
   };
 
   const save = async (enabled: boolean) => {
     const hour = Number(root.querySelector<HTMLSelectElement>('#w-de-hour')?.value ?? setting.sendHour);
     try {
       setting = await call(token, 'PUT', { enabled, sendHour: hour, tz: browserZone(), place: todayPlace() ?? setting.place });
-      render(root, setting);
+      draw(root, setting);
       bind();
-      status(enabled ? `Saved. Your first email arrives at ${hourLabel(setting.sendHour)} (${setting.tz}).` : 'The daily email is off.', true);
+      status(enabled ? `Saved. Your next email arrives at ${hourLabel(setting.sendHour)} (${setting.tz}).` : 'The daily email is off.', true);
     } catch (e) {
-      render(root, setting);
+      draw(root, setting);
       bind();
       status((e as Error).message, false);
     }
@@ -106,7 +160,9 @@ export async function mountDailyEmail(root: HTMLElement, token: string): Promise
 
   const bind = () => {
     root.querySelector<HTMLInputElement>('#w-de-on')?.addEventListener('change', (ev) => void save((ev.target as HTMLInputElement).checked));
+    root.querySelector<HTMLButtonElement>('#w-de-on-btn')?.addEventListener('click', () => void save(true));
     root.querySelector<HTMLButtonElement>('#w-de-save')?.addEventListener('click', () => void save(true));
+    root.querySelector<HTMLButtonElement>('#w-de-off')?.addEventListener('click', () => void save(false));
   };
   bind();
 }
