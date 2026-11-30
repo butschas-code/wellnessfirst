@@ -1,0 +1,104 @@
+/**
+ * Daily rhythm email: when it is due, and what it says.
+ */
+import { describe, expect, it } from 'vitest';
+import { buildDailyEmail } from '../../src/lib/daily-email/content';
+import { RETRY_HOURS, dueDate, localClock } from '../../src/lib/daily-email/schedule';
+import { browserToBirthProfile, type BrowserProfile } from '../../src/lib/sound/profile';
+
+const alex: BrowserProfile = {
+  name: 'Alex',
+  birthDate: '1992-06-21',
+  birthTime: '08:45',
+  isTimeUnknown: false,
+  cityName: 'London',
+  latitude: 51.5074,
+  longitude: -0.1278,
+  timezone: 1,
+  ianaTimezone: 'Europe/London',
+};
+const profile = browserToBirthProfile(alex, 'fixture-alex', 1);
+const place = { name: 'Riga, Latvia', lat: 56.9496, lon: 24.1052, tz: 'Europe/Riga' };
+const input = {
+  profile,
+  name: 'Alex',
+  date: '2026-11-30',
+  place,
+  siteUrl: 'https://www.wellnessfirstglobal.com/',
+  unsubscribeUrl: 'https://www.wellnessfirstglobal.com/unsubscribe?t=00000000-0000-4000-8000-000000000000',
+};
+
+describe('when the daily email is due', () => {
+  it('reads the local day and hour in the member’s zone', () => {
+    expect(localClock(new Date('2026-11-30T05:10:00Z'), 'Europe/Riga')).toEqual({ date: '2026-11-30', hour: 7 });
+    expect(localClock(new Date('2026-11-30T01:40:00Z'), 'Asia/Kolkata')).toEqual({ date: '2026-11-30', hour: 7 });
+    expect(localClock(new Date('2026-11-30T03:00:00Z'), 'America/New_York')).toEqual({ date: '2026-11-29', hour: 22 });
+  });
+
+  it('is due from the chosen hour for a few hours, then not', () => {
+    const at = (iso: string) => dueDate(new Date(iso), 'Europe/Riga', 7);
+    expect(at('2026-11-30T04:59:00Z')).toBeNull(); // 06:59
+    expect(at('2026-11-30T05:00:00Z')).toBe('2026-11-30'); // 07:00
+    expect(at(`2026-11-30T0${4 + RETRY_HOURS}:59:00Z`)).toBe('2026-11-30'); // last retry hour
+    expect(at(`2026-11-30T0${5 + RETRY_HOURS}:00:00Z`)).toBeNull();
+  });
+
+  it('follows summer time and half-hour zones', () => {
+    expect(dueDate(new Date('2026-07-01T04:00:00Z'), 'Europe/Riga', 7)).toBe('2026-07-01'); // UTC+3 in summer
+    expect(dueDate(new Date('2026-11-30T01:30:00Z'), 'Asia/Kolkata', 7)).toBe('2026-11-30'); // 07:00 IST
+    expect(dueDate(new Date('2026-11-30T01:29:00Z'), 'Asia/Kolkata', 7)).toBeNull();
+  });
+
+  it('never sends for an unknown zone', () => {
+    expect(dueDate(new Date(), 'Mars/Olympus', 7)).toBeNull();
+  });
+});
+
+describe('what the daily email says', () => {
+  const mail = buildDailyEmail(input);
+
+  it('is the same for the same member, day and place', () => {
+    expect(buildDailyEmail(input)).toEqual(mail);
+  });
+
+  it('carries the Today overview, key windows and today’s three programs', () => {
+    expect(mail.subject).toMatch(/^Monday 30 November: [A-Z]/);
+    expect(mail.text).toContain(mail.summary.headline);
+    for (const h of ['WHY TODAY FEELS THIS WAY', 'FOCUS ON', 'KEEP OFF YOUR PLATE', 'KEY WINDOWS IN RIGA']) expect(mail.text).toContain(h);
+    expect(mail.summary.programs).toHaveLength(3);
+    for (const name of mail.summary.programs) expect(mail.html).toContain(name.replace(/&/g, '&amp;'));
+    // Times are local to the place, from the real sunrise.
+    expect(mail.text).toMatch(/From the real sunrise \(0[7-9]:\d\d\) and sunset \(1[5-6]:\d\d\)/);
+  });
+
+  it('links to the full day, the programs, the settings and the unsubscribe page', () => {
+    expect(mail.html).toContain('https://www.wellnessfirstglobal.com/liferhythm#lr-results');
+    expect(mail.html).toContain('https://www.wellnessfirstglobal.com/sound?programs=for-you');
+    expect(mail.html).toContain('/my-wellness-space/rhythm#daily-email');
+    expect(mail.html).toContain(input.unsubscribeUrl);
+    expect(mail.text).toContain(`Unsubscribe: ${input.unsubscribeUrl}`);
+  });
+
+  it('changes with the day', () => {
+    const next = buildDailyEmail({ ...input, date: '2026-12-01' });
+    expect(next.subject).not.toBe(mail.subject);
+    expect(next.summary.programs).not.toEqual(mail.summary.programs);
+  });
+
+  it('escapes the member’s name', () => {
+    const odd = buildDailyEmail({ ...input, name: '<b>Al</b>' });
+    expect(odd.html).toContain('&lt;b&gt;Al&lt;/b&gt;');
+    expect(odd.html).not.toContain('<b>Al</b>');
+  });
+
+  it('makes no health or fate claims', () => {
+    const BANNED = [
+      /\bheal/i, /\bcure/i, /\btherap/i, /\bdiagnos/i, /\bmedic/i, /\bsymptom/i, /\bdisease/i, /\banxiety\b/i,
+      /\bdepress/i, /\binsomnia/i, /\bbrain/i, /\bguarantee/i, /\bproven/i, /\bdestin/i, /\bfate\b/i, /\bunlucky/i,
+    ];
+    for (const date of ['2026-11-30', '2026-12-03', '2026-12-07', '2026-12-12']) {
+      const { text } = buildDailyEmail({ ...input, date });
+      for (const re of BANNED) expect(text, `${date}: ${re}`).not.toMatch(re);
+    }
+  });
+});

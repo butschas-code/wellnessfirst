@@ -50,7 +50,8 @@ export default defineConfig({
       noExternal: ['astronomy-engine'],
     },
   },
-  adapter: useVercel ? vercel() : cloudflare(),
+  /** maxDuration: the hourly daily-email job (src/pages/api/cron/daily-rhythm.ts) stops itself at 45 s. */
+  adapter: useVercel ? vercel({ maxDuration: 60 }) : cloudflare(),
   integrations: [
     mdx(),
     /** Wellness Waves player (src/sound/player) is a React island. */

@@ -25,6 +25,10 @@ import MemberSkeletonBlock from '@/components/member/MemberSkeletonBlock.astro';
         <div id="w-rh-profile"></div>
       </MemberSection>
 
+      <MemberSection eyebrow="Daily email" title="Your Today, each morning" anchor="daily-email">
+        <div id="w-rh-daily"><p class="text-sm text-ink-500">Loading…</p></div>
+      </MemberSection>
+
       <MemberSection eyebrow="Wellness Waves" title="Saved programs" anchor="programs" lede="Made from your chart. Open one in Wellness Waves under Programs → For you → Saved.">
         <div id="w-rh-programs"></div>
       </MemberSection>
@@ -37,6 +41,7 @@ import MemberSkeletonBlock from '@/components/member/MemberSkeletonBlock.astro';
   import { guardSessionOrRedirect } from '@/lib/app/guardSession';
   import { isSupabaseConfigured } from '@/lib/supabase/browser';
   import { fetchRhythmData, profileHtml, programsHtml } from '@/lib/member/rhythm-data';
+  import { mountDailyEmail } from '@/lib/member/daily-email-ui';
 
   onPage(() => {
     (async () => {
@@ -63,6 +68,7 @@ import MemberSkeletonBlock from '@/components/member/MemberSkeletonBlock.astro';
       }
       document.getElementById('w-rh-profile')!.innerHTML = profileHtml(data.profile);
       document.getElementById('w-rh-programs')!.innerHTML = programsHtml(data.programs);
+      void mountDailyEmail(document.getElementById('w-rh-daily')!, session.access_token);
     })();
   }, { when: atPath('/my-wellness-space/rhythm') });
 </script>

@@ -1,0 +1,50 @@
+---
+/**
+ * Unsubscribe from the daily rhythm email. The link in each email opens this
+ * page; the button posts to /api/astro/unsubscribe (a GET never unsubscribes,
+ * because mail scanners open links).
+ */
+import BaseLayout from '@/components/layout/BaseLayout.astro';
+
+export const prerender = false;
+
+const t = Astro.url.searchParams.get('t') ?? '';
+const done = Astro.url.searchParams.has('done');
+const error = Astro.url.searchParams.has('error');
+const valid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(t);
+---
+
+<BaseLayout title="Unsubscribe · Wellness First Global" description="Stop the daily rhythm email." noIndex={true} bodyClass="">
+  <div class="container-wfg max-w-md py-12 sm:py-16">
+    <p class="text-eyebrow text-secondary">Daily rhythm email</p>
+    {
+      done ? (
+        <>
+          <h1 class="font-display mt-2 text-3xl tracking-tight text-ink-800 sm:text-4xl">You are unsubscribed</h1>
+          <p class="mt-6 leading-relaxed text-ink-600">We will not send the daily email again. You can turn it back on any time in your Wellness Space.</p>
+          <a class="btn-primary mt-8 inline-flex min-h-11 items-center justify-center px-8" href="/my-wellness-space/rhythm#daily-email">Open your Wellness Space</a>
+        </>
+      ) : error ? (
+        <>
+          <h1 class="font-display mt-2 text-3xl tracking-tight text-ink-800 sm:text-4xl">That did not work</h1>
+          <p class="mt-6 leading-relaxed text-ink-600">The link may be incomplete. Sign in and turn the daily email off in your Wellness Space instead.</p>
+          <a class="btn-primary mt-8 inline-flex min-h-11 items-center justify-center px-8" href="/my-wellness-space/rhythm#daily-email">Open your Wellness Space</a>
+        </>
+      ) : valid ? (
+        <>
+          <h1 class="font-display mt-2 text-3xl tracking-tight text-ink-800 sm:text-4xl">Stop the daily email?</h1>
+          <p class="mt-6 leading-relaxed text-ink-600">You will no longer get your Today from Life Rhythm each morning. Your birth details and programs stay as they are.</p>
+          <form method="post" action={`/api/astro/unsubscribe?t=${encodeURIComponent(t)}`} class="mt-8">
+            <button type="submit" class="btn-primary inline-flex min-h-11 items-center justify-center px-8">Unsubscribe</button>
+          </form>
+        </>
+      ) : (
+        <>
+          <h1 class="font-display mt-2 text-3xl tracking-tight text-ink-800 sm:text-4xl">Manage your daily email</h1>
+          <p class="mt-6 leading-relaxed text-ink-600">Sign in to turn the daily email on or off in your Wellness Space.</p>
+          <a class="btn-primary mt-8 inline-flex min-h-11 items-center justify-center px-8" href="/my-wellness-space/rhythm#daily-email">Open your Wellness Space</a>
+        </>
+      )
+    }
+  </div>
+</BaseLayout>
