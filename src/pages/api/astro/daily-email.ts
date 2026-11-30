@@ -9,6 +9,7 @@
  */
 import type { APIRoute } from 'astro';
 import { z } from 'zod';
+import { placeForZone } from '@/lib/daily-email/place';
 import { isValidZone } from '@/lib/daily-email/schedule';
 import { callerFrom, currentProfile, fail, json, readJson } from '@/lib/sound/server';
 
@@ -90,14 +91,17 @@ export const PUT: APIRoute = async ({ request }) => {
     const consent = turningOn || !prev?.consent_at
       ? b.enabled ? { consent_at: new Date().toISOString(), consent_version: DAILY_EMAIL_CONSENT_VERSION } : {}
       : { consent_at: prev.consent_at, consent_version: prev.consent_version };
+    // No place chosen in Life Rhythm → Today: use their time zone's city when it
+    // is not their birth zone, as Life Rhythm does (e.g. born in Peine, lives in Riga).
+    const place = b.place ?? (profile ? await placeForZone(b.tz, profile.tz) : null);
     const row = {
       user_id: caller.user.id,
       enabled: b.enabled,
       send_hour: b.sendHour,
       tz: b.tz,
-      place_name: b.place?.name ?? null,
-      lat: b.place?.lat ?? null,
-      lon: b.place?.lon ?? null,
+      place_name: place?.name ?? null,
+      lat: place?.lat ?? null,
+      lon: place?.lon ?? null,
       ...consent,
     };
     const { data, error } = await caller.db

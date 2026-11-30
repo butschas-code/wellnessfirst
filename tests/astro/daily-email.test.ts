@@ -102,3 +102,38 @@ describe('what the daily email says', () => {
     }
   });
 });
+
+describe('daily email place: time zone city when no place is saved', async () => {
+  const { zoneCityName, placeForZone } = await import('../../src/lib/daily-email/place');
+  const geo = (results: unknown[]) =>
+    (async () => new Response(JSON.stringify({ results }), { status: 200 })) as unknown as typeof fetch;
+
+  it('names the city a zone is named after', () => {
+    expect(zoneCityName('Europe/Riga')).toBe('Riga');
+    expect(zoneCityName('America/New_York')).toBe('New York');
+    expect(zoneCityName('UTC')).toBeNull();
+  });
+
+  it('uses the birth place when the member lives in their birth zone', async () => {
+    expect(await placeForZone('Europe/Berlin', 'Europe/Berlin', geo([]))).toBeNull();
+  });
+
+  it('born in Peine, living in Riga: key windows for Riga', async () => {
+    const p = await placeForZone(
+      'Europe/Riga',
+      'Europe/Berlin',
+      geo([
+        { name: 'Riga', country: 'United States', latitude: 42.9, longitude: -78.0, timezone: 'America/New_York' },
+        { name: 'Riga', country: 'Latvia', latitude: 56.946, longitude: 24.10589, timezone: 'Europe/Riga' },
+      ])
+    );
+    expect(p).toEqual({ name: 'Riga, Latvia', lat: 56.946, lon: 24.10589 });
+  });
+
+  it('falls back to the birth place when the lookup fails', async () => {
+    const failing = (async () => {
+      throw new Error('offline');
+    }) as unknown as typeof fetch;
+    expect(await placeForZone('Europe/Riga', 'Europe/Berlin', failing)).toBeNull();
+  });
+});

@@ -9,6 +9,7 @@
 import type { APIRoute } from 'astro';
 import { getSecret } from 'astro:env/server';
 import { buildDailyEmail } from '@/lib/daily-email/content';
+import { placeForZone } from '@/lib/daily-email/place';
 import { dueDate, localClock } from '@/lib/daily-email/schedule';
 import { mailConfigured, sendMail } from '@/lib/mail';
 import { rowToBirthProfile } from '@/lib/sound/profile';
@@ -86,10 +87,19 @@ export const GET: APIRoute = async ({ request, site }) => {
         continue;
       }
       const profile = rowToBirthProfile(row);
-      const place =
-        s.place_name && s.lat != null && s.lon != null
-          ? { name: s.place_name, lat: s.lat, lon: s.lon, tz: s.tz }
-          : { name: row.place_name, lat: row.lat, lon: row.lon, tz: s.tz };
+      // Their saved place → their time zone's city (looked up once, then saved) → their birth place.
+      let saved = s.place_name && s.lat != null && s.lon != null ? { name: s.place_name, lat: s.lat, lon: s.lon } : null;
+      if (!saved) {
+        saved = await placeForZone(s.tz, row.tz);
+        if (saved) {
+          const { error: placeErr } = await db
+            .from('daily_rhythm_email')
+            .update({ place_name: saved.name, lat: saved.lat, lon: saved.lon })
+            .eq('user_id', s.user_id);
+          if (placeErr) console.error('daily-rhythm: place save failed', s.user_id, placeErr.message);
+        }
+      }
+      const place = saved ? { ...saved, tz: s.tz } : { name: row.place_name, lat: row.lat, lon: row.lon, tz: s.tz };
       const oneClick = `${siteUrl}/api/astro/unsubscribe?t=${encodeURIComponent(s.unsubscribe_token)}`;
       const mail = buildDailyEmail({
         profile,
