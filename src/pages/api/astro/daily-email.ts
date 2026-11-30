@@ -77,8 +77,19 @@ export const PUT: APIRoute = async ({ request }) => {
   try {
     const profile = await currentProfile(caller.db, caller.user.id);
     if (b.enabled && !profile) return fail(409, 'no-profile', 'Save your birth details in Life Rhythm first.');
-    const { data: prev } = await caller.db.from('daily_rhythm_email').select('enabled,consent_at').eq('user_id', caller.user.id).maybeSingle();
-    const turningOn = b.enabled && !(prev as Row | null)?.enabled;
+    const { data: prevData } = await caller.db
+      .from('daily_rhythm_email')
+      .select('enabled,consent_at,consent_version')
+      .eq('user_id', caller.user.id)
+      .maybeSingle();
+    const prev = prevData as (Row & { consent_version: string | null }) | null;
+    const turningOn = b.enabled && !prev?.enabled;
+    // Postgres checks the table's CHECK (enabled needs consent_at) on the proposed
+    // insert row before the upsert merges it, so an already-on row must carry its
+    // existing consent along.
+    const consent = turningOn || !prev?.consent_at
+      ? b.enabled ? { consent_at: new Date().toISOString(), consent_version: DAILY_EMAIL_CONSENT_VERSION } : {}
+      : { consent_at: prev.consent_at, consent_version: prev.consent_version };
     const row = {
       user_id: caller.user.id,
       enabled: b.enabled,
@@ -87,7 +98,7 @@ export const PUT: APIRoute = async ({ request }) => {
       place_name: b.place?.name ?? null,
       lat: b.place?.lat ?? null,
       lon: b.place?.lon ?? null,
-      ...(turningOn ? { consent_at: new Date().toISOString(), consent_version: DAILY_EMAIL_CONSENT_VERSION } : {}),
+      ...consent,
     };
     const { data, error } = await caller.db
       .from('daily_rhythm_email')
