@@ -9,8 +9,34 @@ interface Setting {
   sendHour: number;
   tz: string | null;
   place: { name: string; lat: number; lon: number } | null;
+  /** Simple or Pro, like Life Rhythm's view switch. Null until first saved. */
+  view: 'simple' | 'pro' | null;
   hasProfile: boolean;
 }
+
+/** Life Rhythm's own view switch (src/scripts/astro-ui.ts MODE_KEY): the default for the email. */
+const MODE_KEY = 'wfg_astro_view_mode';
+function lifeRhythmView(): 'simple' | 'pro' {
+  try {
+    return localStorage.getItem(MODE_KEY)?.replace(/"/g, '') === 'pro' ? 'pro' : 'simple';
+  } catch {
+    return 'simple';
+  }
+}
+const viewOf = (s: Setting) => s.view ?? lifeRhythmView();
+
+/** Simple / Pro switch. `dark` for the navy card. */
+function viewSwitch(current: 'simple' | 'pro', dark = false): string {
+  const opt = (v: 'simple' | 'pro', label: string) => {
+    const on = current === v;
+    const tone = dark
+      ? on ? 'bg-white text-ink' : 'text-white/80 hover:text-white'
+      : on ? 'bg-primary text-white' : 'text-ink-600 hover:text-ink';
+    return `<label class="cursor-pointer rounded-full px-3.5 py-1.5 text-sm font-medium ${tone}"><input type="radio" name="w-de-view" value="${v}" class="sr-only" ${on ? 'checked' : ''}/>${label}</label>`;
+  };
+  return `<span role="radiogroup" aria-label="Email style" class="inline-flex rounded-full p-1 ${dark ? 'bg-white/10 ring-1 ring-white/15' : 'bg-ink/[0.05]'}">${opt('simple', 'Simple')}${opt('pro', 'Pro')}</span>`;
+}
+const VIEW_HELP = 'Simple is plain language. Pro adds the astrology behind it: nakshatra, muhurta names, the day score and the Panchang.';
 
 /** Where Life Rhythm → Today last placed the member (src/scripts/astro-controller.ts). */
 const TODAY_PLACE_KEY = 'wfg_astro_today_place';
@@ -65,6 +91,8 @@ function render(root: HTMLElement, s: Setting) {
       </div>
       <span class="text-sm font-medium text-ink">Key windows for</span>
       <span class="text-sm text-ink-600">${place ? esc(place.name.split(',')[0]) : 'your birth place'} · <a class="text-secondary underline underline-offset-4" href="/liferhythm#lr-results">change it in Life Rhythm → Today</a>, then save here again</span>
+      <span class="text-sm font-medium text-ink">Style</span>
+      <div><div class="flex flex-wrap items-center gap-3">${viewSwitch(viewOf(s))}</div><p class="mt-2 text-xs leading-relaxed text-ink-500">${VIEW_HELP}</p></div>
     </div>
     <div class="mt-6 flex flex-wrap items-center gap-4 ${s.enabled ? '' : 'hidden'}" id="w-de-save-row">
       <button id="w-de-save" type="button" class="btn-primary inline-flex min-h-11 items-center justify-center px-6">Save</button>
@@ -93,6 +121,7 @@ function renderFeature(root: HTMLElement, s: Setting) {
         </div>
         <div class="flex flex-wrap items-center gap-3 text-sm text-ink-600">
           <label for="w-de-hour">Arrives at</label>${select}<span>${esc(zone)}</span>
+          ${viewSwitch(viewOf(s))}
           <button id="w-de-save" type="button" class="rounded-full bg-primary px-4 py-1.5 text-sm font-medium text-white">Save</button>
           <button id="w-de-off" type="button" class="text-sm text-ink-500 underline underline-offset-4">Turn off</button>
         </div>
@@ -114,6 +143,8 @@ function renderFeature(root: HTMLElement, s: Setting) {
         ${
           s.hasProfile
             ? `<div class="flex flex-wrap items-center gap-3 text-sm text-white/85"><label for="w-de-hour">Arrives at</label>${select}<span class="text-white/60">${esc(zone)}</span></div>
+        <div class="mt-4 flex flex-wrap items-center gap-3 text-sm text-white/85"><span>Style</span>${viewSwitch(viewOf(s), true)}</div>
+        <p class="mt-2 text-xs leading-relaxed text-white/55">${VIEW_HELP}</p>
         <button id="w-de-on-btn" type="button" class="mt-5 inline-flex min-h-11 w-full items-center justify-center rounded-full bg-secondary px-6 text-[0.95rem] font-semibold text-white hover:bg-secondary-hover">Turn on my daily email</button>
         <p class="mt-3 text-xs leading-relaxed text-white/60">One email a day. Every email has a one-click unsubscribe link, and you can turn it off here any time.</p>`
             : `<p class="text-sm leading-relaxed text-white/85">It is made from your birth details. Save them in Life Rhythm first, then turn it on here.</p>
@@ -147,7 +178,9 @@ export async function mountDailyEmail(root: HTMLElement, token: string, opts: { 
   const save = async (enabled: boolean) => {
     const hour = Number(root.querySelector<HTMLSelectElement>('#w-de-hour')?.value ?? setting.sendHour);
     try {
-      setting = await call(token, 'PUT', { enabled, sendHour: hour, tz: browserZone(), place: todayPlace() ?? setting.place });
+      const picked = root.querySelector<HTMLInputElement>('input[name="w-de-view"]:checked')?.value;
+      const view = picked === 'pro' || picked === 'simple' ? picked : viewOf(setting);
+      setting = await call(token, 'PUT', { enabled, sendHour: hour, tz: browserZone(), view, place: todayPlace() ?? setting.place });
       draw(root, setting);
       bind();
       status(enabled ? `Saved. Your next email arrives at ${hourLabel(setting.sendHour)} (${setting.tz}).` : 'The daily email is off.', true);
@@ -158,7 +191,18 @@ export async function mountDailyEmail(root: HTMLElement, token: string, opts: { 
     }
   };
 
+  // Picking Simple / Pro only redraws the switch; Save (or the switch on the full page) stores it.
+  const bindViews = () =>
+    root.querySelectorAll<HTMLInputElement>('input[name="w-de-view"]').forEach((r) =>
+      r.addEventListener('change', () => {
+        const group = r.closest('[role="radiogroup"]');
+        if (group) group.outerHTML = viewSwitch(r.value as 'simple' | 'pro', !!r.closest('.bg-primary'));
+        bindViews();
+      })
+    );
+
   const bind = () => {
+    bindViews();
     root.querySelector<HTMLInputElement>('#w-de-on')?.addEventListener('change', (ev) => void save((ev.target as HTMLInputElement).checked));
     root.querySelector<HTMLButtonElement>('#w-de-on-btn')?.addEventListener('click', () => void save(true));
     root.querySelector<HTMLButtonElement>('#w-de-save')?.addEventListener('click', () => void save(true));

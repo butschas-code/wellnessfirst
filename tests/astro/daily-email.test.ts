@@ -137,3 +137,32 @@ describe('daily email place: time zone city when no place is saved', async () =>
     expect(await placeForZone('Europe/Riga', 'Europe/Berlin', failing)).toBeNull();
   });
 });
+
+describe('daily email follows Life Rhythm view: Simple plain, Pro with detail', () => {
+  const NAKSHATRAS = ['Ashwini', 'Bharani', 'Krittika', 'Rohini', 'Mrigashira', 'Ardra', 'Punarvasu', 'Pushya', 'Ashlesha', 'Magha', 'Phalguni', 'Hasta', 'Chitra', 'Swati', 'Vishakha', 'Anuradha', 'Jyeshtha', 'Mula', 'Ashadha', 'Shravana', 'Dhanishta', 'Shatabhisha', 'Bhadrapada', 'Revati'];
+  const TECH = [...NAKSHATRAS, 'nakshatra', 'muhurta', 'choghadiya', 'Rahu Kalam', 'Panchang', 'Tithi', 'Tarabala', 'Chandrabala', '/100'];
+  // A week of days so every nakshatra group and weekday shows up at least once.
+  const days = ['2026-11-30', '2026-12-01', '2026-12-02', '2026-12-03', '2026-12-04', '2026-12-05', '2026-12-06'];
+
+  it('Simple (the default) has no technical terms', () => {
+    for (const date of days) {
+      const m = buildDailyEmail({ ...input, date });
+      const words = `${m.html.replace(/<style[\s\S]*?<\/style>/, '')}\n${m.text}`;
+      for (const term of TECH) expect(words, `${date}: ${term}`).not.toContain(term);
+      expect(m.html).toContain('Kind of day');
+    }
+  });
+
+  it('Pro adds the nakshatra, muhurta names, score and Panchang', () => {
+    const m = buildDailyEmail({ ...input, view: 'pro' });
+    for (const term of ['Moon in', 'Abhijit muhurta', 'Rahu Kalam', 'Pro detail · Panchang', 'Tithi', 'Tarabala', '/100']) expect(m.html).toContain(term);
+    expect(m.text).toContain('PRO DETAIL · PANCHANG');
+  });
+
+  it('both views say the same plain things', () => {
+    const simple = buildDailyEmail(input);
+    const pro = buildDailyEmail({ ...input, view: 'pro' });
+    expect(pro.subject).toBe(simple.subject);
+    expect(pro.summary).toEqual(simple.summary);
+  });
+});

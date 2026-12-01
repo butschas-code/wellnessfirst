@@ -28,6 +28,7 @@ interface Setting {
   lat: number | null;
   lon: number | null;
   unsubscribe_token: string;
+  view: 'simple' | 'pro' | null;
 }
 
 function secret(key: string): string {
@@ -48,7 +49,7 @@ export const GET: APIRoute = async ({ request, site }) => {
 
   const { data, error } = await db
     .from('daily_rhythm_email')
-    .select('user_id,send_hour,tz,place_name,lat,lon,unsubscribe_token')
+    .select('user_id,send_hour,tz,place_name,lat,lon,unsubscribe_token,view')
     .eq('enabled', true);
   if (error) {
     console.error('daily-rhythm: read settings failed', error.message);
@@ -109,6 +110,7 @@ export const GET: APIRoute = async ({ request, site }) => {
         siteUrl,
         unsubscribeUrl: `${siteUrl}/unsubscribe?t=${encodeURIComponent(s.unsubscribe_token)}`,
         hour: localClock(new Date(), s.tz).hour,
+        view: s.view === 'pro' ? 'pro' : 'simple',
       });
       const sent = await sendMail({
         to,

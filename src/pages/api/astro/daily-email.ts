@@ -22,6 +22,7 @@ const PutSchema = z.object({
   enabled: z.boolean(),
   sendHour: z.number().int().min(0).max(23),
   tz: z.string().min(1).max(64),
+  view: z.enum(['simple', 'pro']).optional(),
   place: z
     .object({ name: z.string().min(1).max(160), lat: z.number().min(-90).max(90), lon: z.number().min(-180).max(180) })
     .nullable()
@@ -36,6 +37,7 @@ interface Row {
   lat: number | null;
   lon: number | null;
   consent_at: string | null;
+  view?: 'simple' | 'pro' | null;
 }
 
 const view = (r: Row | null, hasProfile: boolean) => ({
@@ -43,6 +45,7 @@ const view = (r: Row | null, hasProfile: boolean) => ({
   sendHour: r?.send_hour ?? 7,
   tz: r?.tz ?? null,
   place: r?.place_name && r.lat != null && r.lon != null ? { name: r.place_name, lat: r.lat, lon: r.lon } : null,
+  view: r?.view === 'pro' ? 'pro' : r ? 'simple' : null,
   hasProfile,
 });
 
@@ -51,7 +54,7 @@ export const GET: APIRoute = async ({ request }) => {
   if (!caller) return fail(401, 'sign-in-required');
   try {
     const [{ data, error }, profile] = await Promise.all([
-      caller.db.from('daily_rhythm_email').select('enabled,send_hour,tz,place_name,lat,lon,consent_at').eq('user_id', caller.user.id).maybeSingle(),
+      caller.db.from('daily_rhythm_email').select('enabled,send_hour,tz,place_name,lat,lon,consent_at,view').eq('user_id', caller.user.id).maybeSingle(),
       currentProfile(caller.db, caller.user.id),
     ]);
     if (error) throw error;
@@ -102,12 +105,13 @@ export const PUT: APIRoute = async ({ request }) => {
       place_name: place?.name ?? null,
       lat: place?.lat ?? null,
       lon: place?.lon ?? null,
+      ...(b.view ? { view: b.view } : {}),
       ...consent,
     };
     const { data, error } = await caller.db
       .from('daily_rhythm_email')
       .upsert(row, { onConflict: 'user_id' })
-      .select('enabled,send_hour,tz,place_name,lat,lon,consent_at')
+      .select('enabled,send_hour,tz,place_name,lat,lon,consent_at,view')
       .single();
     if (error) throw error;
     return json(view(data as Row, !!profile));

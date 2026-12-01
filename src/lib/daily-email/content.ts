@@ -36,6 +36,11 @@ export interface DailyEmailInput {
   unsubscribeUrl: string;
   /** The member's local hour when the email goes out, for the greeting. Default 7. */
   hour?: number;
+  /**
+   * Same as Life Rhythm's view switch. 'simple' (default): plain language only.
+   * 'pro': adds the technical basis (nakshatra, muhurta names, score, Panchang).
+   */
+  view?: 'simple' | 'pro';
 }
 
 export interface DailyEmail {
@@ -75,6 +80,11 @@ export function buildDailyEmail(input: DailyEmailInput): DailyEmail {
   const supportive = day.level !== 'light';
   const headline = (C.DAY_HEADLINE[panchang.vara.lord] ?? C.DAY_HEADLINE.Moon)[supportive ? 0 : 1];
   const kind = nakshatraDay(panchang.nakshatra.name);
+  const pro = input.view === 'pro';
+  // 'a “fierce” day' → '“Fierce” day'
+  const kindLabel = kind.name.replace(/^an? /, '').replace(/^(“?)(\p{L})/u, (_m, q: string, c: string) => q + c.toUpperCase());
+  const goodFor = `${kind.good[0].charAt(0).toLowerCase()}${kind.good[0].slice(1)}`;
+  const kindText = pro ? `The Moon is in ${panchang.nakshatra.name}, ${kind.name}: good for ${goodFor}.` : `Today is ${kind.name}: good for ${goodFor}.`;
 
   const solar = panchang.solarDay!;
   const mu = panchang.muhuratTimes!;
@@ -82,9 +92,9 @@ export function buildDailyEmail(input: DailyEmailInput): DailyEmail {
   const people = slots.find((s) => s.isDay && (s.name === 'Shubh' || s.name === 'Amrit' || s.name === 'Labh'));
   const t = (d: Date) => clock(d, place.tz);
   const windows = [
-    { start: mu.abhijitMuhurat.start, kicker: 'Best for decisions', when: `${t(mu.abhijitMuhurat.start)} – ${t(mu.abhijitMuhurat.end)}`, text: 'Around local noon: a strong window for important decisions and starting things.', caution: false },
-    ...(people ? [{ start: people.start, kicker: HOURS[people.name].label, when: `${t(people.start)} – ${t(people.end)}`, text: `${HOURS[people.name].tip}.`, caution: false }] : []),
-    { start: mu.rahuKalam.start, kicker: 'Avoid new starts', when: `${t(mu.rahuKalam.start)} – ${t(mu.rahuKalam.end)}`, text: 'Traditionally avoided for starting new things. Fine for routine work.', caution: true },
+    { start: mu.abhijitMuhurat.start, kicker: 'Best for decisions', when: `${t(mu.abhijitMuhurat.start)} – ${t(mu.abhijitMuhurat.end)}`, text: 'Around local noon: a strong window for important decisions and starting things.', tech: 'Abhijit muhurta (8th of 15 daytime muhurtas)', caution: false },
+    ...(people ? [{ start: people.start, kicker: HOURS[people.name].label, when: `${t(people.start)} – ${t(people.end)}`, text: `${HOURS[people.name].tip}.`, tech: `${people.name} choghadiya`, caution: false }] : []),
+    { start: mu.rahuKalam.start, kicker: 'Avoid new starts', when: `${t(mu.rahuKalam.start)} – ${t(mu.rahuKalam.end)}`, text: 'Traditionally avoided for starting new things. Fine for routine work.', tech: `Rahu Kalam (octant ${['8', '2', '7', '5', '6', '4', '3'][solar.weekday]} of daytime)`, caution: true },
   ].sort((a, b) => a.start.getTime() - b.start.getTime());
 
   const mood = day.chandraGood
@@ -149,8 +159,21 @@ export function buildDailyEmail(input: DailyEmailInput): DailyEmail {
   const button = (href: string, text: string, bg: string, fg: string) =>
     `<a href="${esc(href)}" style="display:inline-block;padding:13px 26px;border-radius:999px;background:${bg};color:${fg};text-decoration:none;font-family:${SANS};font-size:14px;font-weight:600;">${esc(text)}</a>`;
 
+  const techNote = (s: string) =>
+    `<p class="t-small" style="margin:0 0 16px;padding:10px 14px;border-left:3px solid ${MIST};background:#f4f7f8;color:${MUTED};font-family:${SANS};font-size:13px;line-height:1.55;">${esc(s)}</p>`;
+  const proRows: Array<[string, string]> = [
+    ['Weekday (Vara)', `${panchang.vara.name} · ${panchang.vara.lord}`],
+    ['Tithi', `${panchang.tithi.name} · ${panchang.tithi.paksha} (${Math.round(panchang.tithi.percentageElapsed)}%)`],
+    ['Moon nakshatra', `${panchang.nakshatra.name} pada ${panchang.nakshatra.pada} · ${panchang.nakshatra.lord}`],
+    ['Yoga · Karana', `${panchang.yoga.name} · ${panchang.karana.name}`],
+    ['Tarabala', `${day.taraName} (${day.taraGood ? 'favourable' : 'unfavourable'})`],
+    ['Chandrabala', `Moon in house ${day.chandraHouse} from your Moon (${day.chandraGood ? 'favourable' : 'unfavourable'})`],
+    ['Sade Sati', gochara.saturnSadeSatiActive ? 'Active' : 'Not active'],
+    ['Transit tone', gochara.generalTransitTone],
+  ];
+
   const glance = [
-    { k: 'Moon in', v: panchang.nakshatra.name, s: kind.name },
+    pro ? { k: 'Moon in', v: panchang.nakshatra.name, s: kind.name } : { k: 'Kind of day', v: kindLabel, s: 'Today' },
     { k: 'Sunrise', v: t(solar.sunrise), s: town },
     { k: 'Sunset', v: t(solar.sunset), s: town },
   ];
@@ -208,7 +231,7 @@ export function buildDailyEmail(input: DailyEmailInput): DailyEmail {
 <tr><td class="px cover" style="padding:40px 44px 36px;background:${NAVY};background-image:linear-gradient(160deg,#0a2334 0%,#123a52 70%,#2f5a5f 100%);">
   ${eyebrow(`${dateLabel} · ${town}`, MIST)}
   <h1 style="margin:0 0 20px;color:#ffffff;font-family:${SERIF};font-size:34px;line-height:1.18;font-weight:400;letter-spacing:-0.01em;">${esc(cap(headline))}</h1>
-  <span style="display:inline-block;padding:6px 14px;border-radius:999px;background:${LEVEL_TONE.bg};color:${LEVEL_TONE.fg};font-family:${SANS};font-size:12px;font-weight:600;letter-spacing:0.04em;">${esc(level)}</span>
+  <span style="display:inline-block;padding:6px 14px;border-radius:999px;background:${LEVEL_TONE.bg};color:${LEVEL_TONE.fg};font-family:${SANS};font-size:12px;font-weight:600;letter-spacing:0.04em;">${esc(level)}${pro ? ` · ${day.score}/100` : ''}</span>
 </td></tr>
 
 <!-- Greeting and lede -->
@@ -239,7 +262,8 @@ ${section(`
   ${h2('Reading your day')}
   ${para('Your mood', mood)}
   ${para('The bigger picture', bigger)}
-  ${para('The kind of day', `The Moon is in ${panchang.nakshatra.name}, ${kind.name}: good for ${kind.good[0].charAt(0).toLowerCase()}${kind.good[0].slice(1)}.`)}
+  ${para('The kind of day', kindText)}
+  ${pro ? techNote(`${day.evidence} The Moon's nakshatra today is ${panchang.nakshatra.name}; Muhurta texts group the 27 nakshatras by nature, and each group suits different kinds of action.`) : ''}
 `, '32px 44px 16px')}
 
 <!-- Focus / keep off -->
@@ -261,13 +285,32 @@ ${section(`
     .map(
       (w) => `<tr>
       <td valign="top" class="win-when" style="padding:0 16px 18px 0;width:118px;white-space:nowrap;"><span style="display:inline-block;padding:6px 10px;border-radius:8px;background:${w.caution ? '#f3efe8' : '#eef4ea'};color:${NAVY};font-family:${SANS};font-size:14px;font-weight:600;" class="t-pill">${esc(w.when)}</span></td>
-      <td valign="top" class="win-text" style="padding:2px 0 18px;font-family:${SANS};font-size:16px;line-height:1.55;color:${INK};" class="t-list"><strong style="display:block;color:${NAVY};font-weight:600;">${esc(w.kicker)}</strong>${esc(w.text)}</td>
+      <td valign="top" class="win-text t-list" style="padding:2px 0 18px;font-family:${SANS};font-size:16px;line-height:1.55;color:${INK};"><strong style="display:block;color:${NAVY};font-weight:600;">${esc(w.kicker)}</strong>${esc(w.text)}${pro ? `<span class="t-small" style="display:block;margin-top:4px;color:${MUTED};font-size:13px;">${esc(w.tech)}</span>` : ''}</td>
     </tr>`
     )
     .join('')}
   </table>
   <p class="t-small" style="margin:0;color:${MUTED};font-family:${SANS};font-size:13px;">From the real sunrise (${t(solar.sunrise)}) and sunset (${t(solar.sunset)}) in ${esc(town)}.</p>
 `, '32px 44px 32px')}
+
+${
+  pro
+    ? `<!-- Pro detail -->
+${section(`
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border:1px solid ${LINE};border-radius:12px;">
+  <tr><td style="padding:18px 20px 8px;">
+    ${eyebrow('Pro detail · Panchang', MUTED)}
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0">
+    ${proRows
+      .map(
+        ([k, v]) => `<tr><td valign="top" class="t-small" style="padding:7px 12px 7px 0;border-top:1px solid ${LINE};width:38%;color:${MUTED};font-family:${SANS};font-size:13px;">${esc(k)}</td><td valign="top" class="t-small" style="padding:7px 0;border-top:1px solid ${LINE};color:${NAVY};font-family:${SANS};font-size:13px;">${esc(v)}</td></tr>`
+      )
+      .join('')}
+    </table>
+  </td></tr></table>
+`, '0 44px 32px')}`
+    : ''
+}
 
 ${
   programs.length
@@ -314,7 +357,7 @@ ${section(`
 
   const line = (i: C.Labeled) => `- ${i.label}. ${i.text}`;
   const text = [
-    `${dateLabel} · ${town} · ${level}`,
+    `${dateLabel} · ${town} · ${level}${pro ? ` · ${day.score}/100` : ''}`,
     cap(headline),
     '',
     `${hello}${firstName ? `, ${firstName}` : ''}.`,
@@ -324,6 +367,8 @@ ${section(`
     'WHY TODAY FEELS THIS WAY',
     `- Your mood. ${mood}`,
     `- The bigger picture. ${bigger}`,
+    `- The kind of day. ${kindText}`,
+    ...(pro ? [`  (${day.evidence})`] : []),
     '',
     'FOCUS ON',
     ...focus.map(line),
@@ -332,8 +377,9 @@ ${section(`
     ...avoid.map(line),
     '',
     `KEY WINDOWS IN ${town.toUpperCase()}`,
-    ...windows.map((w) => `- ${w.when}  ${w.kicker}. ${w.text}`),
+    ...windows.map((w) => `- ${w.when}  ${w.kicker}. ${w.text}${pro ? ` (${w.tech})` : ''}`),
     `From the real sunrise (${t(solar.sunrise)}) and sunset (${t(solar.sunset)}).`,
+    ...(pro ? ['', 'PRO DETAIL · PANCHANG', ...proRows.map(([k, v]) => `- ${k}: ${v}`)] : []),
     ...(programs.length ? ['', 'YOUR WELLNESS WAVES FOR TODAY', ...programs.map((x) => `- ${x.slot}: ${x.name}`)] : []),
     '',
     `Your full day: ${links.today}`,
