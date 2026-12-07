@@ -6,17 +6,20 @@
  * weekday headline, focus and avoid lists, and the key windows from the real
  * sunrise where the member is. Plus today's three Wellness Waves programs.
  *
- * Pure and deterministic: the same profile, day and place give the same email.
+ * Pure and deterministic: the same profile, day and place give the same email. Day to day
+ * it varies (see variety.ts): lists composed from the day's sky, rotating phrasings, what
+ * changed since yesterday, and one thing worth knowing today.
  * Copy follows the site's rules: timing and pacing, no promises about health.
  */
 import { calculateGocharaTransits, calculateJanamKundli, calculatePanchang, calculateTimedChoghadiya } from '../astro-engine/index.ts';
 import * as C from '../astro-content.ts';
 import { HOURS } from '../astro-copy.ts';
 import * as I from '../astro-insights.ts';
-import { nakshatraDay } from '../astro-today.ts';
+import { nakshatraDay, upcomingShifts, weekAhead } from '../astro-today.ts';
 import { birthInstant, computeSignals, localNoon } from '../sound/signals.ts';
 import { buildProgramSet } from '../sound/programs.ts';
 import type { BirthProfile } from '../sound/profile.ts';
+import * as V from './variety.ts';
 
 export interface EmailPlace {
   name: string;
@@ -86,37 +89,95 @@ export function buildDailyEmail(input: DailyEmailInput): DailyEmail {
   const goodFor = `${kind.good[0].charAt(0).toLowerCase()}${kind.good[0].slice(1)}`;
   const kindText = pro ? `The Moon is in ${panchang.nakshatra.name}, ${kind.name}: good for ${goodFor}.` : `Today is ${kind.name}: good for ${goodFor}.`;
 
+  const dayNo = V.dayIndex(date);
+  const kKey = V.kindKey(kind.name);
+
+  // Yesterday, for "since yesterday" and to show the slow bigger picture only when it moves.
+  const prevAt = new Date(at.getTime() - 86_400_000);
+  const prevTone = calculateGocharaTransits(chart, prevAt).generalTransitTone;
+  const prevDay = I.dayInsight(chart, prevAt, prevTone);
+  const prevKind = nakshatraDay(calculatePanchang(prevAt, place.lat, place.lon, place.tz).nakshatra.name);
+
   const solar = panchang.solarDay!;
   const mu = panchang.muhuratTimes!;
   const slots = calculateTimedChoghadiya(solar);
   const people = slots.find((s) => s.isDay && (s.name === 'Shubh' || s.name === 'Amrit' || s.name === 'Labh'));
   const t = (d: Date) => clock(d, place.tz);
   const windows = [
-    { start: mu.abhijitMuhurat.start, kicker: 'Best for decisions', when: `${t(mu.abhijitMuhurat.start)} – ${t(mu.abhijitMuhurat.end)}`, text: 'Around local noon: a strong window for important decisions and starting things.', tech: 'Abhijit muhurta (8th of 15 daytime muhurtas)', caution: false },
+    { start: mu.abhijitMuhurat.start, kicker: 'Best for decisions', when: `${t(mu.abhijitMuhurat.start)} – ${t(mu.abhijitMuhurat.end)}`, text: V.pick(V.WINDOW_TEXT.decide, dayNo), tech: 'Abhijit muhurta (8th of 15 daytime muhurtas)', caution: false },
     ...(people ? [{ start: people.start, kicker: HOURS[people.name].label, when: `${t(people.start)} – ${t(people.end)}`, text: `${HOURS[people.name].tip}.`, tech: `${people.name} choghadiya`, caution: false }] : []),
-    { start: mu.rahuKalam.start, kicker: 'Avoid new starts', when: `${t(mu.rahuKalam.start)} – ${t(mu.rahuKalam.end)}`, text: 'Traditionally avoided for starting new things. Fine for routine work.', tech: `Rahu Kalam (octant ${['8', '2', '7', '5', '6', '4', '3'][solar.weekday]} of daytime)`, caution: true },
+    { start: mu.rahuKalam.start, kicker: 'Avoid new starts', when: `${t(mu.rahuKalam.start)} – ${t(mu.rahuKalam.end)}`, text: V.pick(V.WINDOW_TEXT.avoid, dayNo, 1), tech: `Rahu Kalam (octant ${['8', '2', '7', '5', '6', '4', '3'][solar.weekday]} of daytime)`, caution: true },
   ].sort((a, b) => a.start.getTime() - b.start.getTime());
 
-  const mood = day.chandraGood
-    ? 'Feelings and energy tend to flow easily today, a good day for people and for things that need a calm head.'
-    : 'Moods can be a little more sensitive today, so leave touchy conversations for another day if you can.';
-  const bigger =
-    gochara.generalTransitTone === 'Highly Supportive' ? 'The bigger picture is on your side right now, a good time to push things forward.'
-    : gochara.generalTransitTone === 'Challenging / Preservative' ? 'The bigger picture is demanding right now, so pace yourself and keep buffers.'
-    : 'The bigger picture is mixed, neither pushing nor holding you back.';
-  const focus = supportive ? C.TODAY_FOCUS.supportive : C.TODAY_FOCUS.steady;
-  const avoid = C.TODAY_AVOID;
+  const mood = V.pick(day.chandraGood ? V.MOOD.easy : V.MOOD.sensitive, dayNo, 2);
+  const toneKey = (tone: string) => (tone === 'Highly Supportive' ? 'up' : tone === 'Challenging / Preservative' ? 'down' : 'mixed');
+  const bigger = V.pick(V.BIGGER[toneKey(gochara.generalTransitTone)], Math.floor(dayNo / 7));
+  // The bigger picture moves over weeks: say it on Mondays and when it shifts, otherwise say what changed since yesterday.
+  const biggerMoved = toneKey(prevTone) !== toneKey(gochara.generalTransitTone);
+  const showBigger = biggerMoved || solar.weekday === 1;
+  const rank = { light: 0, steady: 1, good: 2 } as const;
+  const lift = rank[day.level] - rank[prevDay.level];
+  const levelLine = lift > 0 ? 'A lift from yesterday.' : lift < 0 ? 'A notch quieter than yesterday.' : '';
+  const kindLine =
+    prevKind === kind
+      ? `Same kind of day as yesterday, so keep going with what you started.`
+      : `After yesterday’s ${prevKind.name.replace(/^an? /, '')}, today turns into ${kind.name}.`;
+  const sinceYesterday = [levelLine, kindLine].filter(Boolean).join(' ');
+  const second: [string, string] = showBigger ? [biggerMoved ? 'The bigger picture has shifted' : 'The bigger picture', bigger] : ['Since yesterday', sinceYesterday];
+
+  // Focus: one from the kind of day, one from the Moon's life area, one for pace. Keep off: kind of day, then general.
+  const focus = [
+    V.pick(V.FOCUS_BY_KIND[kKey], dayNo),
+    V.pick(V.FOCUS_BY_AREA[day.moonArea.house] ?? V.FOCUS_BY_AREA[6], dayNo, 1),
+    V.pick(supportive ? V.PACE.supportive : V.PACE.steady, dayNo, 3),
+  ];
+  const avoid = [V.pick(V.AVOID_BY_KIND[kKey], dayNo), ...V.rotate(V.AVOID_POOL, dayNo, 2, 5, 3)];
 
   const programs = buildProgramSet('today', computeSignals(profile, date, place.tz), profile).map((p) => ({
     slot: p.slot ? SLOT_LABEL[p.slot] : 'Today',
     name: p.name,
   }));
 
+  /* One thing worth knowing today: news first (a planet shifting today or tomorrow, a Full or
+     New Moon), otherwise it rotates between the best day ahead and a small thing to try. */
+  const weekdayOf = (d: Date) => d.toLocaleDateString('en-GB', { weekday: 'long', timeZone: place.tz });
+  const highlight = ((): { kicker: string; title: string; text: string; tech?: string; news: boolean } => {
+    const shift = upcomingShifts(chart, new Date(at.getTime() - 86_400_000), 2)[0];
+    if (shift) {
+      const today = shift.date.getTime() - at.getTime() < 12 * 3_600_000;
+      return { kicker: today ? 'Starts today' : 'Starts tomorrow', title: shift.title, text: shift.text, tech: shift.pro, news: today };
+    }
+    const tithi = panchang.tithi.number;
+    if (tithi === 14 || tithi === 15) {
+      return { kicker: tithi === 15 ? 'Full Moon today' : 'Full Moon tomorrow', title: 'A time for completion', text: 'Traditionally the Full Moon marks a high point: good for finishing, sharing and celebrating. Energy can run high, so keep big confrontations for another day.', tech: `${panchang.tithi.name} tithi, ${panchang.tithi.paksha} paksha.`, news: tithi === 15 };
+    }
+    if (tithi === 29 || tithi === 30) {
+      return { kicker: tithi === 30 ? 'New Moon today' : 'New Moon tomorrow', title: 'A natural reset', text: 'Traditionally the New Moon is a quiet turning point: better for rest, clearing out and setting intentions than for pushing hard. Plant the idea now and act on it in the days after.', tech: `${panchang.tithi.name} tithi, ${panchang.tithi.paksha} paksha.`, news: tithi === 30 };
+    }
+    if (dayNo % 3 === 0) {
+      const ahead = weekAhead(chart, new Date(at.getTime() + 86_400_000), { latitude: place.lat, longitude: place.lon, timeZone: place.tz }).slice(0, 6);
+      const best = ahead.reduce((a, b) => (b.score > a.score ? b : a), ahead[0]);
+      if (best && best.score > day.score) {
+        return { kicker: 'Looking ahead', title: `Your strongest day this week: ${weekdayOf(best.date)}`, text: `Hold your most important plans for ${weekdayOf(best.date)} if you can. It is good for ${best.goodFor}.`, tech: `${best.score}/100, Moon in ${best.nakshatra}.`, news: false };
+      }
+    }
+    const p = V.pick(V.PRACTICE, dayNo, 7);
+    return { kicker: 'Try this today', title: p.label, text: p.text, news: false };
+  })();
+
   const dateLabel = at.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', timeZone: place.tz });
   const town = place.name.split(',')[0];
   const greetingName = input.name?.trim();
   const level = LEVEL_LABEL[day.level];
-  const subject = `${dateLabel}: ${headline.replace(/^A day for /, '').replace(/^A day to /, '')}`.replace(/: (.)/, (_, c: string) => `: ${c.toUpperCase()}`);
+  const subjectTail = highlight.news
+    ? `${highlight.title} — ${highlight.kicker.replace(/^Starts/, 'starts')}`
+    : [
+        headline.replace(/^A day for /, '').replace(/^A day to /, ''),
+        `${cap(kind.name)}, ${focus[0].label.toLowerCase()}`,
+        `${level} for ${day.moonArea.name.toLowerCase()}`,
+        `Your best window starts at ${t(mu.abhijitMuhurat.start)}`,
+      ][dayNo % 4];
+  const subject = `${dateLabel}: ${subjectTail}`.replace(/: (.)/, (_, c: string) => `: ${c.toUpperCase()}`);
   const links = {
     today: `${site}/liferhythm#lr-results`,
     programs: `${site}/sound?programs=for-you`,
@@ -140,6 +201,8 @@ export function buildDailyEmail(input: DailyEmailInput): DailyEmail {
   const hour = input.hour ?? 7;
   const hello = hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening';
   const weekday = dateLabel.split(' ')[0];
+  const signOff = V.pick(V.SIGN_OFF, dayNo, 4)(weekday, firstName ? `, ${firstName}` : '');
+  const lede = V.pick(V.LEDE, dayNo, 1);
 
   const eyebrow = (s: string, color = SAGE) =>
     `<p class="t-eyebrow" style="margin:0 0 10px;color:${color};font-family:${SANS};font-size:12px;font-weight:600;letter-spacing:0.18em;text-transform:uppercase;">${esc(s)}</p>`;
@@ -212,7 +275,7 @@ export function buildDailyEmail(input: DailyEmailInput): DailyEmail {
 </style>
 </head>
 <body style="margin:0;padding:0;background:#eef2ef;">
-<div style="display:none;max-height:0;overflow:hidden;mso-hide:all;">${esc(`${level}. ${cap(day.taraPlain)}.`)}&#8204;&nbsp;&#8204;&nbsp;&#8204;&nbsp;&#8204;&nbsp;&#8204;&nbsp;&#8204;&nbsp;</div>
+<div style="display:none;max-height:0;overflow:hidden;mso-hide:all;">${esc(`${level}. ${highlight.kicker}: ${highlight.title}.`)}&#8204;&nbsp;&#8204;&nbsp;&#8204;&nbsp;&#8204;&nbsp;&#8204;&nbsp;&#8204;&nbsp;</div>
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#eef2ef;">
 <tr><td align="center" style="padding:28px 12px 40px;">
 
@@ -237,7 +300,7 @@ export function buildDailyEmail(input: DailyEmailInput): DailyEmail {
 <!-- Greeting and lede -->
 ${section(`
   <p style="margin:0 0 14px;color:${NAVY};font-family:${SERIF};font-size:22px;line-height:1.35;">${esc(hello)}${firstName ? `, ${esc(firstName)}` : ''}.</p>
-  <p class="t-lede" style="margin:0;color:${INK};font-family:${SERIF};font-size:19px;line-height:1.65;">Today is ${esc(day.taraPlain)} for you. Your natural focus is <em>${esc(day.moonArea.name.toLowerCase())}</em>: ${esc(day.moonArea.about.toLowerCase())}.</p>
+  <p class="t-lede" style="margin:0;color:${INK};font-family:${SERIF};font-size:19px;line-height:1.65;">${lede(esc(day.taraPlain), esc(day.moonArea.name.toLowerCase()), esc(day.moonArea.about.toLowerCase()))}</p>
 `, '36px 44px 28px')}
 
 <!-- At a glance -->
@@ -252,6 +315,17 @@ ${section(`
     )
     .join('')}</tr>
   </table>
+`, '0 44px 28px')}
+
+<!-- Worth knowing today -->
+${section(`
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-left:3px solid ${highlight.news ? SAGE : MIST};">
+  <tr><td style="padding:2px 0 2px 18px;">
+    ${eyebrow(highlight.kicker, highlight.news ? SAGE : MUTED)}
+    <p style="margin:0 0 8px;color:${NAVY};font-family:${SERIF};font-size:21px;line-height:1.3;" class="t-h2">${esc(highlight.title)}</p>
+    <p class="t-list" style="margin:0;color:${INK};font-family:${SANS};font-size:16px;line-height:1.55;">${esc(highlight.text)}</p>
+    ${pro && highlight.tech ? `<p class="t-small" style="margin:6px 0 0;color:${MUTED};font-family:${SANS};font-size:13px;">${esc(highlight.tech)}</p>` : ''}
+  </td></tr></table>
 `, '0 44px 32px')}
 
 ${rule}
@@ -261,7 +335,7 @@ ${section(`
   ${eyebrow('Why today feels this way')}
   ${h2('Reading your day')}
   ${para('Your mood', mood)}
-  ${para('The bigger picture', bigger)}
+  ${para(second[0], second[1])}
   ${para('The kind of day', kindText)}
   ${pro ? techNote(`${day.evidence} The Moon's nakshatra today is ${panchang.nakshatra.name}; Muhurta texts group the 27 nakshatras by nature, and each group suits different kinds of action.`) : ''}
 `, '32px 44px 16px')}
@@ -336,7 +410,7 @@ ${section(`
 <!-- Sign-off -->
 ${section(`
   <p style="margin:0 0 22px;">${button(links.today, 'Open your full day', '#ffffff', NAVY).replace('background:#ffffff;', `background:#ffffff;border:1.5px solid ${NAVY};`)}</p>
-  <p class="t-para" style="margin:0;color:${INK};font-family:${SERIF};font-size:18px;line-height:1.6;">Have a good ${esc(weekday)}${firstName ? `, ${esc(firstName)}` : ''}.</p>
+  <p class="t-para" style="margin:0;color:${INK};font-family:${SERIF};font-size:18px;line-height:1.6;">${esc(signOff)}</p>
   <p style="margin:4px 0 0;color:${MUTED};font-family:${SERIF};font-size:16px;font-style:italic;">Wellness First Global</p>
 `, '4px 44px 40px')}
 
@@ -362,11 +436,14 @@ ${section(`
     '',
     `${hello}${firstName ? `, ${firstName}` : ''}.`,
     '',
-    `Today is ${day.taraPlain} for you. Your natural focus is ${day.moonArea.name.toLowerCase()}: ${day.moonArea.about.toLowerCase()}.`,
+    lede(day.taraPlain, day.moonArea.name.toLowerCase(), day.moonArea.about.toLowerCase()).replace(/<\/?em>/g, ''),
+    '',
+    `${highlight.kicker.toUpperCase()}: ${highlight.title}`,
+    highlight.text + (pro && highlight.tech ? ` (${highlight.tech})` : ''),
     '',
     'WHY TODAY FEELS THIS WAY',
     `- Your mood. ${mood}`,
-    `- The bigger picture. ${bigger}`,
+    `- ${second[0]}. ${second[1]}`,
     `- The kind of day. ${kindText}`,
     ...(pro ? [`  (${day.evidence})`] : []),
     '',
@@ -385,7 +462,7 @@ ${section(`
     `Your full day: ${links.today}`,
     ...(programs.length ? [`Play your programs: ${links.programs}`] : []),
     '',
-    `Have a good ${weekday}${firstName ? `, ${firstName}` : ''}.`,
+    signOff,
     'Wellness First Global',
     '',
     'Made from your own birth details and today’s sky. It describes timing and pace, nothing more.',

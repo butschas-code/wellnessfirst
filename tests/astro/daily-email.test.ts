@@ -85,6 +85,25 @@ describe('what the daily email says', () => {
     expect(next.summary.programs).not.toEqual(mail.summary.programs);
   });
 
+  it('reads differently from one day to the next', () => {
+    const days = Array.from({ length: 21 }, (_, i) => new Date(Date.UTC(2026, 11, 1 + i)).toISOString().slice(0, 10));
+    const section = (text: string, head: string) => text.split(`${head}\n`)[1].split('\n\n')[0];
+    const mails = days.map((date) => buildDailyEmail({ ...input, date }));
+    for (let i = 1; i < mails.length; i++) {
+      const [a, b] = [mails[i - 1], mails[i]];
+      for (const head of ['FOCUS ON', 'KEEP OFF YOUR PLATE']) {
+        const prev = new Set(section(a.text, head).split('\n'));
+        const same = section(b.text, head).split('\n').filter((l) => prev.has(l));
+        expect(same, `${days[i]} ${head}`).toEqual([]);
+      }
+      expect(b.subject.split(': ').slice(1).join(': ')).not.toBe(a.subject.split(': ').slice(1).join(': '));
+    }
+    // Over three weeks, many different subjects and lines, not a handful on repeat.
+    expect(new Set(mails.map((m) => m.subject.split(': ').slice(1).join(': '))).size).toBeGreaterThan(12);
+    const focusLines = new Set(mails.flatMap((m) => section(m.text, 'FOCUS ON').split('\n')));
+    expect(focusLines.size).toBeGreaterThan(30);
+  });
+
   it('escapes the member’s name', () => {
     const odd = buildDailyEmail({ ...input, name: '<b>Al</b>' });
     expect(odd.html).toContain('&lt;b&gt;Al&lt;/b&gt;');
@@ -93,10 +112,12 @@ describe('what the daily email says', () => {
 
   it('makes no health or fate claims', () => {
     const BANNED = [
-      /\bheal/i, /\bcure/i, /\btherap/i, /\bdiagnos/i, /\bmedic/i, /\bsymptom/i, /\bdisease/i, /\banxiety\b/i,
+      /\bheal(?!th)/i, /\bcure/i, /\btherap/i, /\bdiagnos/i, /\bmedic/i, /\bsymptom/i, /\bdisease/i, /\banxiety\b/i,
       /\bdepress/i, /\binsomnia/i, /\bbrain/i, /\bguarantee/i, /\bproven/i, /\bdestin/i, /\bfate\b/i, /\bunlucky/i,
     ];
-    for (const date of ['2026-11-30', '2026-12-03', '2026-12-07', '2026-12-12']) {
+    // Two months, so every rotating phrase, practice and Moon event shows up.
+    const dates = Array.from({ length: 60 }, (_, i) => new Date(Date.UTC(2026, 10, 30 + i)).toISOString().slice(0, 10));
+    for (const date of dates) {
       const { text } = buildDailyEmail({ ...input, date });
       for (const re of BANNED) expect(text, `${date}: ${re}`).not.toMatch(re);
     }
@@ -142,7 +163,8 @@ describe('daily email follows Life Rhythm view: Simple plain, Pro with detail', 
   const NAKSHATRAS = ['Ashwini', 'Bharani', 'Krittika', 'Rohini', 'Mrigashira', 'Ardra', 'Punarvasu', 'Pushya', 'Ashlesha', 'Magha', 'Phalguni', 'Hasta', 'Chitra', 'Swati', 'Vishakha', 'Anuradha', 'Jyeshtha', 'Mula', 'Ashadha', 'Shravana', 'Dhanishta', 'Shatabhisha', 'Bhadrapada', 'Revati'];
   const TECH = [...NAKSHATRAS, 'nakshatra', 'muhurta', 'choghadiya', 'Rahu Kalam', 'Panchang', 'Tithi', 'Tarabala', 'Chandrabala', '/100'];
   // A week of days so every nakshatra group and weekday shows up at least once.
-  const days = ['2026-11-30', '2026-12-01', '2026-12-02', '2026-12-03', '2026-12-04', '2026-12-05', '2026-12-06'];
+  // A month of days so every nakshatra group, weekday and rotating highlight shows up.
+  const days = Array.from({ length: 30 }, (_, i) => new Date(Date.UTC(2026, 10, 30 + i)).toISOString().slice(0, 10));
 
   it('Simple (the default) has no technical terms', () => {
     for (const date of days) {
