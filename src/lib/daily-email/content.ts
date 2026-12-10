@@ -11,7 +11,6 @@
  * Copy follows the site's rules: timing and pacing, no promises about health.
  */
 import { calculateGocharaTransits, calculateJanamKundli, calculatePanchang, calculateTimedChoghadiya } from '../astro-engine/index.ts';
-import * as C from '../astro-content.ts';
 import { HOURS } from '../astro-copy.ts';
 import * as I from '../astro-insights.ts';
 import { nakshatraDay, upcomingShifts, weekAhead } from '../astro-today.ts';
@@ -83,19 +82,19 @@ export function buildDailyEmail(input: DailyEmailInput): DailyEmail {
   const pro = input.view === 'pro';
   const dayNo = V.dayIndex(date);
 
-  /* What today is about. The Moon's nakshatra changes about daily, so the guide gives each
-     day of its 27-day round its own headline and its own line for work, people, body and
-     mind. The member's own signals sit on top: how today treats them (tara), their mood
-     (Chandrabala), the life area the Moon lights up for them, and the Moon's phase. */
+  /* What today is about. The Moon's nakshatra changes about daily, so each day of its
+     27-day round has its own guide: a theme paragraph, a few sentences each for work, people,
+     body and mind, and a question. The member's own signals (tara, mood, the life area the
+     Moon lights up for them) are woven into one personal paragraph. */
   const guide = G.guideFor(panchang.nakshatra.name);
-  // A slow Moon can sit in the same nakshatra two days running: then say it is day two.
+  // A slow Moon can sit in the same nakshatra two days running: then the second day builds on the first.
   const prevAt = new Date(at.getTime() - 86_400_000);
   const secondDay = calculatePanchang(prevAt, place.lat, place.lon, place.tz).nakshatra.name === panchang.nakshatra.name
     ? G.SECOND_DAY[kind.name.match(/“(\w+)”/)?.[1] ?? 'mixed'] ?? G.SECOND_DAY.mixed
     : null;
-  const tara = G.TARA_STANCE[day.taraName] ?? G.TARA_STANCE.Mitra;
+  const g = secondDay ?? guide;
   const phase = G.moonPhase(panchang.tithi.number);
-  const headline = secondDay ? `${guide.title}, day two` : guide.title;
+  const headline = secondDay ? `${guide.title}, continued` : guide.title;
   // 'a “sharp” day' → 'A “sharp” day'
   const kindLine = cap(kind.name);
 
@@ -116,28 +115,21 @@ export function buildDailyEmail(input: DailyEmailInput): DailyEmail {
   const biggerMoved = toneKey(prevTone) !== toneKey(gochara.generalTransitTone);
   const bigger = biggerMoved || solar.weekday === 1 ? V.pick(V.BIGGER[toneKey(gochara.generalTransitTone)], Math.floor(dayNo / 7)) : '';
 
-  // The brief: what the day is, how it treats you, and (now and then) the slow background.
-  const brief = [secondDay ? 'Yesterday’s theme carries on for a second day, so build on what you started.' : guide.essence, tara.stance, bigger].filter(Boolean).join(' ');
-  const g = secondDay ?? guide;
-
-  // Across your life. Mood (Chandrabala) colours People and Mind; the phase closes Mind.
+  // Two paragraphs: the day itself (with the slow background now and then), then how it meets you.
   const area = V.pick(G.AREA_ACTION[day.moonArea.house] ?? G.AREA_ACTION[6], dayNo);
-  const levels: Array<{ k: string; v: string }> = [
-    // On a difficult tara the day's theme still holds, at a smaller scale.
-    { k: 'Work', v: tara.caution ? `${g.work} Keep the scale modest today.` : g.work },
-    { k: 'People', v: day.chandraGood ? g.people : `${g.people} Moods are more sensitive than usual, so choose your moment.` },
-    { k: 'Body', v: g.body },
-    // The phase moves slowly: mention it only on the days it turns.
-    { k: 'Mind', v: [1, 8, 15, 16, 23, 30].includes(panchang.tithi.number) ? `${g.mind} ${phase.line}` : g.mind },
-    { k: `For you: ${day.moonArea.name}`, v: area.text },
-  ];
+  const themePara = [g.theme, bigger].filter(Boolean).join(' ');
+  const personalPara = G.personalReading(day.taraName, day.taraGood, day.chandraGood, day.moonArea, area.text);
 
-  // Skip: only what today itself warns about, so the list is short on easy days.
-  const skip = [
-    guide.skip,
-    ...(tara.caution ? [tara.caution] : []),
-    ...(!day.chandraGood && !tara.caution ? [{ label: 'Touchy conversations', text: 'Moods run sensitive today. Save the difficult talk for a calmer day.' }] : []),
+  // Using the day, across your life. The phase is mentioned only on the days it turns.
+  const phaseTurns = [1, 8, 15, 16, 23, 30].includes(panchang.tithi.number);
+  const levels: Array<{ k: string; v: string }> = [
+    // On a more demanding day for this member, the day's theme still holds, at a smaller scale.
+    { k: 'Work', v: day.taraGood ? g.work : `${g.work} On your more demanding day, pick one such thing rather than several.` },
+    { k: 'People', v: g.people },
+    { k: 'Body and energy', v: g.body },
+    { k: 'Mind', v: phaseTurns ? `${g.mind} ${phase.line}` : g.mind },
   ];
+  const question = guide.question;
 
   const programs = buildProgramSet('today', computeSignals(profile, date, place.tz), profile).map((p) => ({
     slot: p.slot ? SLOT_LABEL[p.slot] : 'Today',
@@ -151,7 +143,10 @@ export function buildDailyEmail(input: DailyEmailInput): DailyEmail {
     const shift = upcomingShifts(chart, new Date(at.getTime() - 86_400_000), 2)[0];
     if (shift) {
       const today = shift.date.getTime() - at.getTime() < 12 * 3_600_000;
-      return { kicker: today ? 'Starts today' : 'Starts tomorrow', title: shift.title, text: shift.text, tech: shift.pro, news: today };
+      const step = shift.action
+        ? ` A concrete first step: ${shift.action.charAt(0).toLowerCase()}${shift.action.slice(1)}.`
+        : shift.kind === 'direct' ? ' If a plan here has been on hold, this week is a good time to take the first step on it.' : '';
+      return { kicker: today ? 'Changing from today' : 'Changing from tomorrow', title: shift.title, text: `${shift.text}${step}`, tech: shift.pro, news: today };
     }
     const tithi = panchang.tithi.number;
     if (tithi === 14 || tithi === 15) {
@@ -173,8 +168,7 @@ export function buildDailyEmail(input: DailyEmailInput): DailyEmail {
   const dateLabel = at.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', timeZone: place.tz });
   const town = place.name.split(',')[0];
   const greetingName = input.name?.trim();
-  const outlook = tara.outlook;
-  const subjectTail = highlight?.news ? `${highlight.title} — ${highlight.kicker.replace(/^Starts/, 'starts')}` : headline;
+  const subjectTail = highlight?.news ? `${highlight.title} — ${highlight.kicker.toLowerCase().replace('changing ', '')}` : headline;
   const subject = `${dateLabel}: ${subjectTail}`.replace(/: (.)/, (_, c: string) => `: ${c.toUpperCase()}`);
   const links = {
     today: `${site}/liferhythm#lr-results`,
@@ -206,12 +200,6 @@ export function buildDailyEmail(input: DailyEmailInput): DailyEmail {
   const h2 = (s: string) => `<h2 class="t-h2" style="margin:0 0 16px;color:${NAVY};font-family:${SERIF};font-size:24px;line-height:1.3;font-weight:400;">${esc(s)}</h2>`;
   const rule = `<tr><td class="px" style="padding:4px 44px;"><table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td style="border-top:1px solid ${LINE};font-size:0;line-height:0;">&nbsp;</td></tr></table></td></tr>`;
   const section = (inner: string, pad = '32px 44px') => `<tr><td class="px" style="padding:${pad};">${inner}</td></tr>`;
-  const items = (list: C.Labeled[], dot: string) =>
-    list
-      .map(
-        (i) => `<tr><td valign="top" style="padding:0 10px 14px 0;width:8px;"><div style="width:7px;height:7px;margin-top:8px;border-radius:7px;background:${dot};"></div></td><td style="padding:0 0 14px;font-family:${SANS};font-size:16px;line-height:1.55;color:${INK};" class="t-list"><strong style="display:block;color:${NAVY};font-weight:600;">${esc(i.label)}</strong>${esc(i.text)}</td></tr>`
-      )
-      .join('');
   const button = (href: string, text: string, bg: string, fg: string) =>
     `<a href="${esc(href)}" style="display:inline-block;padding:13px 26px;border-radius:999px;background:${bg};color:${fg};text-decoration:none;font-family:${SANS};font-size:14px;font-weight:600;">${esc(text)}</a>`;
 
@@ -230,7 +218,7 @@ export function buildDailyEmail(input: DailyEmailInput): DailyEmail {
 
   const glance = [
     { k: 'Best window', v: t(mu.abhijitMuhurat.start), s: 'for decisions' },
-    pro ? { k: 'Moon in', v: panchang.nakshatra.name, s: phase.label } : { k: 'Moon', v: phase.label, s: 'tonight' },
+    pro ? { k: 'Moon in', v: panchang.nakshatra.name, s: phase.label } : { k: 'Moon', v: phase.label.split(',')[0], s: phase.label.split(', ')[1] ?? 'tonight' },
     { k: 'Daylight', v: `${t(solar.sunrise)}–${t(solar.sunset)}`, s: town },
   ];
 
@@ -268,7 +256,7 @@ export function buildDailyEmail(input: DailyEmailInput): DailyEmail {
 </style>
 </head>
 <body style="margin:0;padding:0;background:#eef2ef;">
-<div style="display:none;max-height:0;overflow:hidden;mso-hide:all;">${esc(highlight ? `${highlight.kicker}: ${highlight.title}. ${guide.essence}` : `${outlook}. ${guide.essence}`)}&#8204;&nbsp;&#8204;&nbsp;&#8204;&nbsp;&#8204;&nbsp;&#8204;&nbsp;&#8204;&nbsp;</div>
+<div style="display:none;max-height:0;overflow:hidden;mso-hide:all;">${esc(highlight?.news ? `${highlight.kicker}: ${highlight.title}. ${question}` : question)}&#8204;&nbsp;&#8204;&nbsp;&#8204;&nbsp;&#8204;&nbsp;&#8204;&nbsp;&#8204;&nbsp;</div>
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#eef2ef;">
 <tr><td align="center" style="padding:28px 12px 40px;">
 
@@ -287,14 +275,15 @@ export function buildDailyEmail(input: DailyEmailInput): DailyEmail {
 <tr><td class="px cover" style="padding:40px 44px 36px;background:${NAVY};background-image:linear-gradient(160deg,#0a2334 0%,#123a52 70%,#2f5a5f 100%);">
   ${eyebrow(`${dateLabel} · ${town}`, MIST)}
   <h1 style="margin:0 0 8px;color:#ffffff;font-family:${SERIF};font-size:34px;line-height:1.18;font-weight:400;letter-spacing:-0.01em;">${esc(headline)}</h1>
-  <p style="margin:0 0 20px;color:${MIST};font-family:${SERIF};font-size:18px;font-style:italic;">${esc(kindLine)}${pro ? ` · Moon in ${esc(panchang.nakshatra.name)}` : ''}</p>
-  <span style="display:inline-block;padding:6px 14px;border-radius:999px;background:${LEVEL_TONE.bg};color:${LEVEL_TONE.fg};font-family:${SANS};font-size:12px;font-weight:600;letter-spacing:0.04em;">${esc(outlook)}${pro ? ` · ${day.score}/100` : ''}</span>
+  <p style="margin:0;color:${MIST};font-family:${SERIF};font-size:18px;font-style:italic;">${esc(kindLine)}${pro ? ` · Moon in ${esc(panchang.nakshatra.name)}` : ''}</p>
+  ${pro ? `<span style="display:inline-block;margin-top:20px;padding:6px 14px;border-radius:999px;background:${LEVEL_TONE.bg};color:${LEVEL_TONE.fg};font-family:${SANS};font-size:12px;font-weight:600;letter-spacing:0.04em;">${esc(`${day.taraName} tara · ${day.score}/100`)}</span>` : ''}
 </td></tr>
 
 <!-- Greeting and lede -->
 ${section(`
   <p style="margin:0 0 14px;color:${NAVY};font-family:${SERIF};font-size:22px;line-height:1.35;">${esc(hello)}${firstName ? `, ${esc(firstName)}` : ''}.</p>
-  <p class="t-lede" style="margin:0;color:${INK};font-family:${SERIF};font-size:19px;line-height:1.65;">${esc(brief)}</p>
+  <p class="t-lede" style="margin:0 0 16px;color:${INK};font-family:${SERIF};font-size:19px;line-height:1.65;">${esc(themePara)}</p>
+  <p class="t-lede" style="margin:0;color:${INK};font-family:${SERIF};font-size:19px;line-height:1.65;">${esc(personalPara)}</p>
 `, '36px 44px 28px')}
 
 <!-- At a glance -->
@@ -328,27 +317,26 @@ ${
 
 ${rule}
 
-<!-- Across your life -->
+<!-- Using the day -->
 ${section(`
-  ${eyebrow('Today, across your life')}
-  ${h2('What matters today')}
-  <table role="presentation" width="100%" cellpadding="0" cellspacing="0">
+  ${eyebrow('Across your life')}
+  ${h2('Using the day')}
   ${levels
     .map(
-      (l) => `<tr>
-      <td valign="top" class="win-when t-list" style="padding:0 16px 16px 0;width:118px;font-family:${SANS};font-size:13px;font-weight:600;letter-spacing:0.08em;text-transform:uppercase;color:${SAGE};line-height:1.9;">${esc(l.k.replace(/^For you: .*/, 'For you'))}</td>
-      <td valign="top" class="win-text t-list" style="padding:0 0 16px;font-family:${SANS};font-size:16px;line-height:1.55;color:${INK};">${l.k.startsWith('For you: ') ? `<strong style="display:block;color:${NAVY};font-weight:600;">${esc(l.k.slice(9))}</strong>` : ''}${esc(l.v)}</td>
-    </tr>`
+      (l) => `<p class="t-eyebrow" style="margin:0 0 6px;color:${SAGE};font-family:${SANS};font-size:12px;font-weight:600;letter-spacing:0.14em;text-transform:uppercase;">${esc(l.k)}</p>
+  <p class="t-para" style="margin:0 0 22px;color:${INK};font-family:${SERIF};font-size:18px;line-height:1.65;">${esc(l.v)}</p>`
     )
     .join('')}
-  </table>
   ${pro ? techNote(`${day.evidence} The Moon's nakshatra today is ${panchang.nakshatra.name}; Muhurta texts group the 27 nakshatras by nature, and each group suits different kinds of action.`) : ''}
 `, '32px 44px 8px')}
 
-<!-- Skip today -->
+<!-- A question for the day -->
 ${section(`
-  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f1f5f6;border-top:3px solid ${MIST};border-radius:0 0 12px 12px;">
-  <tr><td class="col-in" style="padding:20px 20px 8px;">${eyebrow('Skip today', NAVY)}<table role="presentation" width="100%" cellpadding="0" cellspacing="0">${items(skip, MIST)}</table></td></tr></table>
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f4f7f5;border-radius:12px;">
+  <tr><td align="center" style="padding:24px 28px;">
+    ${eyebrow('A question to carry today', MUTED)}
+    <p class="t-h2" style="margin:0;color:${NAVY};font-family:${SERIF};font-size:22px;line-height:1.4;font-style:italic;">${esc(question)}</p>
+  </td></tr></table>
 `, '8px 44px 32px')}
 
 ${rule}
@@ -432,25 +420,26 @@ ${section(`
 </td></tr></table>
 </body></html>`;
 
-  const line = (i: C.Labeled) => `- ${i.label}. ${i.text}`;
   const text = [
-    `${dateLabel} · ${town} · ${outlook}${pro ? ` · ${day.score}/100` : ''}`,
+    `${dateLabel} · ${town}${pro ? ` · ${day.taraName} tara · ${day.score}/100` : ''}`,
     headline,
     `${kindLine}${pro ? ` · Moon in ${panchang.nakshatra.name}` : ''}`,
     '',
     `${hello}${firstName ? `, ${firstName}` : ''}.`,
     '',
-    brief,
+    themePara,
+    '',
+    personalPara,
     '',
     `Best window ${t(mu.abhijitMuhurat.start)} · ${phase.label} · Daylight ${t(solar.sunrise)}–${t(solar.sunset)}`,
     ...(highlight ? ['', `${highlight.kicker.toUpperCase()}: ${highlight.title}`, highlight.text + (pro && highlight.tech ? ` (${highlight.tech})` : '')] : []),
     '',
-    'WHAT MATTERS TODAY',
-    ...levels.map((l) => `- ${l.k.replace(/^For you: (.*)/, 'For you ($1)')}. ${l.v}`),
+    'USING THE DAY',
+    ...levels.map((l) => `- ${l.k}. ${l.v}`),
     ...(pro ? [`  (${day.evidence})`] : []),
     '',
-    'SKIP TODAY',
-    ...skip.map(line),
+    'A QUESTION TO CARRY TODAY',
+    question,
     '',
     `KEY WINDOWS IN ${town.toUpperCase()}`,
     ...windows.map((w) => `- ${w.when}  ${w.kicker}. ${w.text}${pro ? ` (${w.tech})` : ''}`),

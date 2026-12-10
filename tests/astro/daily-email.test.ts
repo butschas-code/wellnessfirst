@@ -64,7 +64,7 @@ describe('what the daily email says', () => {
   it('carries the Today overview, key windows and today’s three programs', () => {
     expect(mail.subject).toMatch(/^Monday 30 November: [A-Z]/);
     expect(mail.text).toContain(mail.summary.headline);
-    for (const h of ['WHAT MATTERS TODAY', 'SKIP TODAY', 'KEY WINDOWS IN RIGA']) expect(mail.text).toContain(h);
+    for (const h of ['USING THE DAY', 'A QUESTION TO CARRY TODAY', 'KEY WINDOWS IN RIGA']) expect(mail.text).toContain(h);
     expect(mail.summary.programs).toHaveLength(3);
     for (const name of mail.summary.programs) expect(mail.html).toContain(name.replace(/&/g, '&amp;'));
     // Times are local to the place, from the real sunrise.
@@ -92,9 +92,9 @@ describe('what the daily email says', () => {
     for (let i = 1; i < mails.length; i++) {
       const [a, b] = [mails[i - 1], mails[i]];
       expect(b.summary.headline, days[i]).not.toBe(a.summary.headline);
-      // Work, people, body, mind and the personal line: never yesterday's words.
-      const prev = new Set(section(a.text, 'WHAT MATTERS TODAY'));
-      expect(section(b.text, 'WHAT MATTERS TODAY').filter((l) => prev.has(l)), days[i]).toEqual([]);
+      // Work, people, body and mind: never yesterday's words.
+      const prev = new Set(section(a.text, 'USING THE DAY'));
+      expect(section(b.text, 'USING THE DAY').filter((l) => prev.has(l)), days[i]).toEqual([]);
     }
     // A Moon month: nearly every day has its own headline.
     expect(new Set(mails.map((m) => m.summary.headline)).size).toBeGreaterThanOrEqual(25);
@@ -105,6 +105,12 @@ describe('what the daily email says', () => {
     const names = ['Ashwini', 'Bharani', 'Krittika', 'Rohini', 'Mrigashira', 'Ardra', 'Punarvasu', 'Pushya', 'Ashlesha', 'Magha', 'Purva Phalguni', 'Uttara Phalguni', 'Hasta', 'Chitra', 'Swati', 'Vishakha', 'Anuradha', 'Jyeshtha', 'Mula', 'Purva Ashadha', 'Uttara Ashadha', 'Shravana', 'Dhanishta', 'Shatabhisha', 'Purva Bhadrapada', 'Uttara Bhadrapada', 'Revati'];
     expect(Object.keys(NAKSHATRA_GUIDE).sort()).toEqual([...names].sort());
     expect(new Set(Object.values(NAKSHATRA_GUIDE).map((g) => g.title)).size).toBe(27);
+    // Guidance, not slogans: every line explains itself in at least two sentences.
+    for (const [name, g] of Object.entries(NAKSHATRA_GUIDE)) {
+      for (const k of ['theme', 'work', 'people', 'body', 'mind'] as const) {
+        expect(g[k].split(/(?<=[.?!])\s/).length, `${name}.${k}`).toBeGreaterThanOrEqual(2);
+      }
+    }
     expect(mail.text).not.toMatch(/Eating on the run|Multitasking|Midday reset/);
   });
 
@@ -175,7 +181,7 @@ describe('daily email follows Life Rhythm view: Simple plain, Pro with detail', 
       const m = buildDailyEmail({ ...input, date });
       const words = `${m.html.replace(/<style[\s\S]*?<\/style>/, '')}\n${m.text}`;
       for (const term of TECH) expect(words, `${date}: ${term}`).not.toContain(term);
-      expect(m.html).toContain('What matters today');
+      expect(m.html).toContain('Using the day');
     }
   });
 
