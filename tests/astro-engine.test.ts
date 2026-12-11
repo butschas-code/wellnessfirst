@@ -1,9 +1,7 @@
 import assert from 'node:assert';
 import {
   calculateJanamKundli,
-  calculateChoghadiya,
   calculateAyanamsha,
-  generateTempoGuidance,
   calculatePrashnaKundli,
   calculateGocharaTransits,
   calculateDerivedChart,
@@ -78,20 +76,20 @@ console.log('6. Testing Time & Place of Asking (Prashna Kundli):');
 const queryTime = new Date('2026-11-17T10:30:00Z');
 const prashna = calculatePrashnaKundli({
   question: 'Will our new creative partnership and wellness launch succeed?',
-  category: 'Partnership & Love',
   queryTime,
   latitude: 51.5074, // London
   longitude: -0.1278,
+  timeZone: 'Europe/London',
   horaryNumber: 108,
 });
-console.log(`   - Question: "${prashna.question}"`);
-console.log(`   - Prashna Lagna: ${prashna.prashnaLagna.sign} (Lord: ${prashna.prashnaLagna.lord})`);
-console.log(`   - Karyesh (Significator): ${prashna.karyesh.lord} (House ${prashna.karyesh.houseNumber} in ${prashna.karyesh.sign})`);
-console.log(`   - Tajika Aspect: ${prashna.tajikaAspect.yogaName}`);
-console.log(`   - Verdict: ${prashna.verdict}`);
-console.log(`   - Guidance: ${prashna.guidance}`);
-assert(prashna.prashnaLagna.sign);
-assert(prashna.karyesh.lord);
+console.log(`   - Question: "${prashna.question}" → topic ${prashna.topic.id} (house ${prashna.topic.house})`);
+console.log(`   - Prashna Lagna: ${prashna.lagna.sign} (Lord: ${prashna.lagna.lord})`);
+console.log(`   - Querent ${prashna.querent.planet} / Matter ${prashna.matter.planet}; yogas: ${prashna.yogas.join(', ') || 'none'}`);
+console.log(`   - KP: ${prashna.kp.cuspSubLord} → ${prashna.kp.verdict} (basis ${prashna.kp.basis})`);
+console.log(`   - Verdict: ${prashna.level} (${prashna.score}), methods ${prashna.confidence}`);
+assert(prashna.lagna.sign);
+assert(prashna.testimonies.length > 0);
+assert.strictEqual(prashna.kp.basis, 'number');
 console.log('   ✓ Time and Place of Asking (Prashna) engine verified.\n');
 
 // 7. Real-Time Planetary Transits (Gochara) & Vedha Obstruction
@@ -149,20 +147,6 @@ console.log(`   - Guidance: ${synastry.dashaResonance.guidance}`);
 console.log(`   - Composite Chart Planets: ${synastry.compositeChart.length}`);
 assert(synastry.compositeChart.length === 7);
 console.log('   ✓ Multi-Chart Synastry, Composite, and Mutual Dasha verified.\n');
-
-// 11. Daily Choghadiya Muhurats
-console.log('11. Testing Daily Choghadiya Muhurats:');
-const choghadiya = calculateChoghadiya(new Date());
-assert.strictEqual(choghadiya.daySlots.length, 8);
-console.log('   ✓ Daily Choghadiya verified.\n');
-
-// 12. Wellness Tempo Guidance
-console.log('12. Testing Wellness Tempo Guidance:');
-const tempo = generateTempoGuidance(chartA, chartA.dasha.currentDasha);
-console.log(`   - Current Season Theme: ${tempo.seasonFocus.theme}`);
-console.log(`   - Nervous System Rhythm: ${tempo.seasonFocus.nervousSystemTempo}`);
-assert(tempo.seasonFocus.theme);
-console.log('   ✓ Wellness Tempo guidance verified.\n');
 
 // 13. Precision core
 console.log('13. Testing precision core (Lahiri epoch, true node):');

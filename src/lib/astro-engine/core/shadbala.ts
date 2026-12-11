@@ -5,6 +5,7 @@ import { getDivisionalSignIndex, type ShodashvargaId } from './shodashvarga.ts';
 import { compoundRelation } from './ephemeris.ts';
 import { earthTilt, meanLongitudes, localSiderealDegrees, norm360 } from './precision.ts';
 import { calculateSolarDay } from '../panchang/solar-day.ts';
+import { calculateBhavaFrame, bhavaOf } from './bhavachalit.ts';
 import * as Astronomy from 'astronomy-engine';
 
 /**
@@ -12,6 +13,9 @@ import * as Astronomy from 'astronomy-engine';
  * All values in virupas (60 virupas = 1 rupa).
  *
  *  1. Sthana  : Uccha + Saptavargaja (7 vargas) + Ojhayugma + Kendradi + Drekkana
+ *               Kendradi counts the rasi house by default: Raman's worked example gives the Sun
+ *               (Libra 0°54′, Capricorn Lagna) the full 60 for the 10th although it falls in the
+ *               9th Sripati bhava. `ctx.kendradiBy: 'bhava'` uses Sripati bhava occupancy instead.
  *  2. Dig     : arc from the point of no directional strength / 3
  *  3. Kala    : Nathonnata + Paksha + Tribhaga + Abda + Masa + Vara + Hora + Ayana + Yuddha
  *  4. Chesta  : Chesta-kendra / 3. The Sun's and Moon's chesta is their Ayana and Paksha bala,
@@ -68,6 +72,8 @@ export interface ShadbalaContext {
   longitude: number;
   /** UTC offset (hours) at birth — used for the local weekday. */
   timezone: number;
+  /** House used for Kendradi bala: rasi (whole sign, Raman's example; default) or Sripati bhava. */
+  kendradiBy?: 'rasi' | 'bhava';
 }
 
 const PLANETS: AshtakavargaPlanet[] = ['Sun', 'Moon', 'Mars', 'Mercury', 'Jupiter', 'Venus', 'Saturn'];
@@ -105,6 +111,24 @@ export function ahargana(instant: Date, tz: number): number {
 const arc = (a: number, b: number) => {
   const d = Math.abs(norm360(a) - norm360(b));
   return d > 180 ? 360 - d : d;
+};
+
+/**
+ * Mercury is a benefic unless combust (within 14° of the Sun, 12° when retrograde) or in the same
+ * sign as Mars, Saturn, Rahu or Ketu (Raman counts it malefic in his combust example).
+ * Shared by Shadbala and Bhava Bala.
+ */
+export function isMercuryBenefic(planets: Record<string, PlanetPosition>): boolean {
+  const merc = planets.Mercury;
+  const sunL = planets.Sun.siderealLongitude;
+  const combust = arc(merc.siderealLongitude, sunL) <= (merc.isRetrograde ? 12 : 14);
+  const withMalefic = (['Mars', 'Saturn', 'Rahu', 'Ketu'] as const).some((q) => planets[q] && planets[q].sign.index === merc.sign.index);
+  return !combust && !withMalefic;
+}
+
+/** Apparent disc diameters (arc-seconds) for Graha Yuddha, Surya Siddhanta 7 as used by Raman. */
+export const DISC_DIAMETER: Record<'Mars' | 'Mercury' | 'Jupiter' | 'Venus' | 'Saturn', number> = {
+  Mars: 9.4, Mercury: 6.6, Jupiter: 190.4, Venus: 16.6, Saturn: 158.0,
 };
 
 /** BPHS drishti value of `from` aspecting `to` (with special aspects of Mars, Jupiter, Saturn). */
@@ -174,12 +198,8 @@ export function calculateShadbala(
   const waxing = elong <= 180;
   if (elong > 180) elong = 360 - elong;
 
-  // Mercury turns malefic when combust (within 14° of the Sun, 12° when retrograde) or in the
-  // same sign as Mars, Saturn, Rahu or Ketu (Raman counts it malefic in his combust example).
-  const merc = planets.Mercury;
-  const mercCombust = arc(merc.siderealLongitude, sunL) <= (merc.isRetrograde ? 12 : 14);
-  const mercWithMalefic = (['Mars', 'Saturn', 'Rahu', 'Ketu'] as const).some((q) => planets[q] && planets[q].sign.index === merc.sign.index);
-  const mercuryBenefic = !mercCombust && !mercWithMalefic;
+  const mercuryBenefic = isMercuryBenefic(planets);
+  const bhavaFrame = ctx?.kendradiBy === 'bhava' ? calculateBhavaFrame(ascendant) : null;
   const benefic = (p: PlanetName) =>
     p === 'Jupiter' || p === 'Venus' || (p === 'Mercury' && mercuryBenefic) || (p === 'Moon' && waxing);
   const obliquity = earthTilt(birthDate).trueObliquity;
@@ -215,7 +235,8 @@ export function calculateShadbala(
     const wantsEven = p === 'Moon' || p === 'Venus';
     const ojhayugmaTotal = ((wantsEven ? !rasiOdd : rasiOdd) ? 15 : 0) + ((wantsEven ? !navOdd : navOdd) ? 15 : 0);
 
-    const kendradi = [1, 4, 7, 10].includes(pos.house) ? 60 : [2, 5, 8, 11].includes(pos.house) ? 30 : 15;
+    const bhava = bhavaFrame ? bhavaOf(L, bhavaFrame) : pos.house;
+    const kendradi = [1, 4, 7, 10].includes(bhava) ? 60 : [2, 5, 8, 11].includes(bhava) ? 30 : 15;
 
     const decan = Math.floor(pos.degreeInSign / 10); // 0,1,2
     const gender = ['Sun', 'Mars', 'Jupiter'].includes(p) ? 0 : ['Mercury', 'Saturn'].includes(p) ? 1 : 2;
@@ -290,7 +311,10 @@ export function calculateShadbala(
     partial[p] = { sthana, dig: digBala, kala, chesta, drik, phalaChesta };
   }
 
-  // ── Yuddha (planetary war): Mars–Saturn within 1°; the more northern planet wins. ──
+  // ── Yuddha (planetary war): any two of Mars, Mercury, Jupiter, Venus and Saturn within 1° of
+  // longitude. The planet with the greater (more northern) ecliptic latitude wins. Yuddha bala =
+  // (difference of their Sthana + Dig + Kala) ÷ (difference of their disc diameters), added to the
+  // winner and taken from the loser (Surya Siddhanta 7; Raman, Graha and Bhava Balas). ──
   const warriors: AshtakavargaPlanet[] = ['Mars', 'Mercury', 'Jupiter', 'Venus', 'Saturn'];
   for (let i = 0; i < warriors.length; i++) {
     for (let j = i + 1; j < warriors.length; j++) {
@@ -299,7 +323,8 @@ export function calculateShadbala(
       const aWins = (planets[a].latitude ?? 0) >= (planets[b].latitude ?? 0);
       const [w, l] = aWins ? [a, b] : [b, a];
       const sum = (x: AshtakavargaPlanet) => partial[x].sthana + partial[x].dig + partial[x].kala;
-      const diff = Math.abs(sum(w) - sum(l));
+      const discDiff = Math.abs(DISC_DIAMETER[w as keyof typeof DISC_DIAMETER] - DISC_DIAMETER[l as keyof typeof DISC_DIAMETER]);
+      const diff = Math.abs(sum(w) - sum(l)) / (discDiff || 1);
       partial[w].kala += diff; comps[w].yuddha += diff;
       partial[l].kala -= diff; comps[l].yuddha -= diff;
     }

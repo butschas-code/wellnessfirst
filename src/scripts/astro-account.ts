@@ -55,6 +55,8 @@ export function sameDetails(a: UserBirthProfile, b: UserBirthProfile): boolean {
     (a.isTimeUnknown ? 'u' : a.birthTime) === (b.isTimeUnknown ? 'u' : b.birthTime) &&
     Math.abs(a.latitude - b.latitude) < 1e-6 &&
     Math.abs(a.longitude - b.longitude) < 1e-6 &&
+    (a.dstChoice ?? 'earlier') === (b.dstChoice ?? 'earlier') &&
+    !!a.useIST === !!b.useIST &&
     (a.name ?? '') === (b.name ?? '')
   );
 }

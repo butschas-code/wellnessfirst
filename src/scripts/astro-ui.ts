@@ -13,7 +13,9 @@ export interface GeocodedPlace {
   country: string;
   latitude: number;
   longitude: number;
-  timezone: string; // IANA
+  timezone: string; // IANA ('' when unknown — then `fixedOffset` holds the stored UTC offset)
+  /** Stored UTC offset (hours) for profiles saved without an IANA zone. */
+  fixedOffset?: number;
 }
 
 export interface UserBirthProfile {
@@ -26,6 +28,12 @@ export interface UserBirthProfile {
   longitude: number;
   timezone: number; // UTC offset in hours at birth
   ianaTimezone?: string;
+  /** Clock-change night: which reading of an ambiguous or skipped local time was meant (default 'earlier'). */
+  dstChoice?: 'earlier' | 'later';
+  /** Pre-1955 Bombay / pre-1948 Calcutta: the recorded time is IST rather than the old local city time. */
+  useIST?: boolean;
+  /** Partner profiles only — who is the woman for the traditional (bride/groom) scoring. */
+  matchRole?: 'self' | 'partner' | 'na';
 }
 
 export const STORAGE_KEY = 'wfg_astro_active_profile';
@@ -96,17 +104,28 @@ export async function searchGlobalPlaces(query: string, signal?: AbortSignal): P
   }));
 }
 
-/** UTC offset (hours) of an IANA zone at a given instant — handles historical DST. */
+/** The place's time zone could not be read — never silently treated as UTC. */
+export class TimeZoneError extends Error {
+  constructor(zone: string) {
+    super(`Unknown time zone: ${zone || '(none)'}`);
+    this.name = 'TimeZoneError';
+  }
+}
+
+/** UTC offset (hours) of an IANA zone at a given instant — handles historical DST. Throws TimeZoneError. */
 export function getTimezoneOffsetHours(timeZone: string, date: Date): number {
+  if (!timeZone) throw new TimeZoneError(timeZone);
+  let tz = '';
   try {
     const parts = new Intl.DateTimeFormat('en-US', { timeZone, timeZoneName: 'longOffset' }).formatToParts(date);
-    const tz = parts.find((p) => p.type === 'timeZoneName')?.value ?? '';
-    const m = tz.match(/GMT([+-])(\d{1,2}):?(\d{2})?/);
-    if (m) return (m[1] === '-' ? -1 : 1) * (parseInt(m[2], 10) + (m[3] ? parseInt(m[3], 10) : 0) / 60);
+    tz = parts.find((p) => p.type === 'timeZoneName')?.value ?? '';
   } catch {
-    /* unknown zone */
+    throw new TimeZoneError(timeZone);
   }
-  return 0;
+  if (tz === 'GMT') return 0; // longOffset prints plain "GMT" for a zero offset
+  const m = tz.match(/GMT([+-])(\d{1,2}):?(\d{2})?(?::?(\d{2}))?/);
+  if (!m) throw new TimeZoneError(timeZone);
+  return (m[1] === '-' ? -1 : 1) * (parseInt(m[2], 10) + (m[3] ? parseInt(m[3], 10) : 0) / 60 + (m[4] ? parseInt(m[4], 10) / 3600 : 0));
 }
 
 /** Local birth date/time + offset → UTC Date. */
@@ -116,10 +135,79 @@ export function buildUtcDate(dateStr: string, timeStr: string, tzOffsetHours: nu
   return new Date(Date.UTC(y, mo - 1, d, h, mi, 0) - tzOffsetHours * 3_600_000);
 }
 
-export function offsetForLocal(iana: string, dateStr: string, timeStr: string): number {
-  // First guess with the naive UTC instant, then refine once (covers DST edges).
-  const guess = getTimezoneOffsetHours(iana, buildUtcDate(dateStr, timeStr, 0));
-  return getTimezoneOffsetHours(iana, buildUtcDate(dateStr, timeStr, guess));
+export interface LocalTimeCheck {
+  /** normal: one valid reading · ambiguous: the clock showed it twice (clocks went back) · gap: skipped (clocks went forward). */
+  kind: 'normal' | 'ambiguous' | 'gap';
+  /** Offset in force before the clock change (or the only offset when normal). */
+  earlier: number;
+  /** Offset in force after the clock change. */
+  later: number;
+}
+
+/** Does this wall-clock time exist once, twice or not at all at the place on that date? Throws TimeZoneError. */
+export function checkLocalTime(iana: string, dateStr: string, timeStr: string): LocalTimeCheck {
+  const naive = buildUtcDate(dateStr, timeStr, 0).getTime();
+  const at = (ms: number) => getTimezoneOffsetHours(iana, new Date(ms));
+  const before = at(naive - 36 * 3_600_000);
+  const after = at(naive + 36 * 3_600_000);
+  const valid = [...new Set([before, after])].filter((o) => Math.abs(at(naive - o * 3_600_000) - o) < 1e-9);
+  if (before === after || valid.length === 1) {
+    const o = valid[0] ?? at(naive - before * 3_600_000);
+    return { kind: 'normal', earlier: o, later: o };
+  }
+  return { kind: valid.length === 2 ? 'ambiguous' : 'gap', earlier: before, later: after };
+}
+
+/** UTC offset for a local birth time; on a clock-change night `choice` picks the reading (default: before the change). */
+export function offsetForLocal(iana: string, dateStr: string, timeStr: string, choice: 'earlier' | 'later' = 'earlier'): number {
+  const c = checkLocalTime(iana, dateStr, timeStr);
+  return c.kind === 'normal' ? c.earlier : choice === 'later' ? c.later : c.earlier;
+}
+
+/* ── Pre-IST city times in India ── */
+
+export interface HistoricIndiaTime {
+  city: 'Bombay' | 'Calcutta';
+  label: string;
+  offset: number;
+  /** The old time was used before this year. */
+  untilYear: number;
+}
+
+const HISTORIC_INDIA: Array<HistoricIndiaTime & { lat: number; lon: number; radiusKm: number; until: string }> = [
+  // Bombay Time (UTC+4:51) stayed in civil use in Bombay until 1955.
+  { city: 'Bombay', label: 'Bombay Time', offset: 4 + 51 / 60, untilYear: 1955, until: '1955-01-01', lat: 19.076, lon: 72.8777, radiusKm: 150 },
+  // Calcutta Time (UTC+5:53:20) until 1948.
+  { city: 'Calcutta', label: 'Calcutta Time', offset: 5 + 53 / 60 + 20 / 3600, untilYear: 1948, until: '1948-01-01', lat: 22.5726, lon: 88.3639, radiusKm: 100 },
+];
+
+const kmBetween = (lat1: number, lon1: number, lat2: number, lon2: number) => {
+  const r = Math.PI / 180;
+  const a = Math.sin(((lat2 - lat1) * r) / 2) ** 2 + Math.cos(lat1 * r) * Math.cos(lat2 * r) * Math.sin(((lon2 - lon1) * r) / 2) ** 2;
+  return 6371 * 2 * Math.asin(Math.sqrt(a));
+};
+
+/**
+ * Births near Bombay before 1955 or Calcutta before 1948 were usually recorded in the old city time,
+ * which the Asia/Kolkata zone does not model. The 1942–45 war-time period (+6:30 in the zone data)
+ * is left to the zone data, since city practice then is not reliably documented.
+ */
+export function historicIndiaTime(lat: number, lon: number, iana: string | undefined, dateStr: string): HistoricIndiaTime | null {
+  if (iana && iana !== 'Asia/Kolkata' && iana !== 'Asia/Calcutta') return null;
+  if (dateStr >= '1942-09-01' && dateStr < '1945-10-15') return null;
+  const hit = HISTORIC_INDIA.find((h) => dateStr < h.until && kmBetween(lat, lon, h.lat, h.lon) <= h.radiusKm);
+  return hit ? { city: hit.city, label: hit.label, offset: hit.offset, untilYear: hit.untilYear } : null;
+}
+
+/**
+ * The UTC offset a profile is cast with: old city time (unless the person chose IST) → IANA zone with
+ * their clock-change choice → the stored offset. Throws TimeZoneError only when the IANA zone is unreadable.
+ */
+export function resolveBirthOffset(p: UserBirthProfile, timeStr = p.birthTime): number {
+  const hist = historicIndiaTime(p.latitude, p.longitude, p.ianaTimezone, p.birthDate);
+  if (hist && !p.useIST) return hist.offset;
+  if (p.ianaTimezone) return offsetForLocal(p.ianaTimezone, p.birthDate, timeStr, p.dstChoice);
+  return p.timezone;
 }
 
 /* ═══════════════════════════ Formatting ═══════════════════════════ */

@@ -18,7 +18,7 @@ export function calculateMeanRahu(date: Date): number {
 }
 
 /* Natural relationships (BPHS). Nodes follow Saturn (Rahu) and Mars (Ketu), a common convention. */
-const NATURAL: Record<string, { friends: PlanetName[]; enemies: PlanetName[] }> = {
+export const NATURAL: Record<string, { friends: PlanetName[]; enemies: PlanetName[] }> = {
   Sun: { friends: ['Moon', 'Mars', 'Jupiter'], enemies: ['Venus', 'Saturn'] },
   Moon: { friends: ['Sun', 'Mercury'], enemies: [] },
   Mars: { friends: ['Sun', 'Moon', 'Jupiter'], enemies: ['Mercury'] },

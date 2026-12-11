@@ -15,16 +15,15 @@ import { analyzeDoshas } from './predictive/doshas.ts';
 import { detectYogas } from './predictive/yogas.ts';
 import { calculateGocharaTransits } from './predictive/transits.ts';
 import { calculatePanchang } from './panchang/panchang.ts';
-import { calculateChoghadiya } from './panchang/choghadiya.ts';
 import { calculateSolarDay, calculateTimedChoghadiya, calculateDayMuhurats } from './panchang/solar-day.ts';
 import { detectExtendedYogas } from './predictive/yogas-extended.ts';
 import { calculateVimshopaka, calculateBhavaBala } from './core/vimshopaka-bhava.ts';
 import { calculateYoginiDasha, calculateAshtottariDasha, calculateCharaDasha } from './predictive/dasha-systems.ts';
 import { calculateVarshaphal, solarReturn } from './annual/varshaphal.ts';
-import { calculateKPAnalysis, calculateRulingPlanets, placidusCusps } from './core/kp-system.ts';
+import { calculateKPAnalysis, calculateRulingPlanets, placidusCusps, kpShift, planetsAyanamsha } from './core/kp-system.ts';
 import { findMuhurtas, MUHURTA_RULES } from './predictive/muhurta.ts';
-import { calculateAshtakoota } from './matching/ashtakoota.ts';
-import { calculateElementBalance, generateTempoGuidance } from './wellness/tempo.ts';
+import { calculateAshtakoota, calculateAshtakootaBothWays } from './matching/ashtakoota.ts';
+import { calculateElementBalance } from './wellness/tempo.ts';
 import { calculatePrashnaKundli } from './prashna/prashna.ts';
 import { calculateDerivedChart } from './relational/bhavatbhavam.ts';
 import { calculateProgenyAnalysis } from './relational/progeny.ts';
@@ -55,14 +54,14 @@ export interface ChartCalculationParams {
  * - Complete Sarvashtakavarga (337 points) & Bhinnashtakavarga
  * - 6-Fold Shadbala in Rupas and Virupas
  * - KP System (Sign Lord, Star Lord, Sub Lord, Sub-Sub Lord)
- * - Jaimini 7 Chara Karakas (AK..DK) & Arudha Padas (AL, UL, A1..A12)
+ * - Jaimini 8 Chara Karakas (AK..DK, incl. Rahu; 7-karaka option) & Arudha Padas (AL, UL, A1..A12)
  * - Upagrahas & Invisible points (Gulika, Mandi, Dhuma, etc.)
  * - Sripathi Bhava Chalit with house shift detection
  * - Vishesha Drishtis (Special Vedic aspects for Mars, Jupiter, Saturn, Rahu, Ketu)
  * - 50+ Classical Yogas with cancellations (Neechabhanga Raja Yoga, etc.)
  * - 5-Level Vimshottari Dasha (Mahadasha down to Praana Dasha)
  * - Real-Time Sky Transits (Gochara) with SAV scoring and Vedha obstruction checks
- * - Time & Place of Asking Engine (Prashna Kundli / Horary with Tajika Ithasala/Esharpha yogas)
+ * - Time & Place of Asking Engine (Prashna: Tajika yogas with ephemeris timing + KP horary, deterministic question reader)
  * - Relational Derived Charts (Bhavat Bhavam for Spouses, Children, Parents)
  * - Fertility & Progeny Sphutas (Beeja Sphuta & Kshetra Sphuta with D7 harmonic check)
  * - Cross-Chart Synastry Overlays, Composite Midpoints & Mutual Dasha Pacing
@@ -88,12 +87,14 @@ export function calculateJanamKundli(
 
   // 2. Calculate Sidereal Ascendant (Lagna)
   const ascendant = calculateAscendant(date, latitude, longitude);
-  ascendant.kp = calculateKP(ascendant.siderealLongitude);
+  // KP lords use the KP ayanamsha (the Lagna and planets here are Lahiri-based).
+  ascendant.kp = calculateKP(ascendant.siderealLongitude + kpShift(date));
 
   // 3. Calculate Planetary Placements (Navagrahas) & KP Lords
   const planets = calculatePlanetaryPositions(date, ascendant.sign.index, nodeType);
+  const planetKpShift = kpShift(date, planetsAyanamsha(planets, date));
   for (const pName of Object.keys(planets) as PlanetName[]) {
-    planets[pName].kp = calculateKP(planets[pName].siderealLongitude);
+    planets[pName].kp = calculateKP(planets[pName].siderealLongitude + planetKpShift);
   }
 
   // 4. Generate Houses (Whole Sign System)
@@ -122,11 +123,11 @@ export function calculateJanamKundli(
   // 8. Bhava Chalit Chart & House Shift Detection
   const bhavaChalit = calculateBhavaChalit(ascendant, planets);
 
-  // 9. Jaimini 7 Chara Karakas & Arudha Padas
+  // 9. Jaimini Chara Karakas (8-karaka scheme) & Arudha Padas
   const jaimini = calculateJaimini(ascendant.sign.index, planets);
 
-  // 10. Upagrahas (Gulika, Mandi, Dhuma, Vyatipata, Parivesha, Indrachapa, Upaketu)
-  const upagrahas = calculateUpagrahas(planets.Sun, ascendant, date);
+  // 10. Upagrahas (Gulika, Mandi, Kala, Mrityu, Ardhaprahara, Yamaghantaka from the day/night eighths; Dhuma … Upaketu from the Sun)
+  const upagrahas = calculateUpagrahas(planets.Sun, ascendant, date, { latitude, longitude, timezone });
 
   // 11. Vedic Aspects (Special Drishtis)
   const aspects = calculateVedicAspects(planets);
@@ -145,7 +146,7 @@ export function calculateJanamKundli(
   const currentSaturnSignIndex = currentPlanets.Saturn.sign.index;
 
   // 15. Classical Doshas (Manglik, Sade Sati, Kaal Sarp)
-  const doshas = analyzeDoshas(ascendant, planets, currentSaturnSignIndex);
+  const doshas = analyzeDoshas(ascendant, planets, currentSaturnSignIndex, targetDate);
 
   // 16. Elemental Constitution Balance
   const elementBalance = calculateElementBalance(ascendant.sign.element, planets);
@@ -185,11 +186,11 @@ export function calculateJanamKundli(
 
 export {
   calculatePanchang,
-  calculateChoghadiya,
   calculateSolarDay,
   calculateTimedChoghadiya,
   calculateDayMuhurats,
   calculateAshtakoota,
+  calculateAshtakootaBothWays,
   detectYogas,
   calculateShadbala,
   calculateAshtakavarga,
@@ -199,7 +200,6 @@ export {
   calculateUpagrahas,
   calculateVedicAspects,
   calculateAllShodashvarga,
-  generateTempoGuidance,
   calculateAyanamsha,
   calculateAscendant,
   calculateGocharaTransits,
@@ -223,12 +223,8 @@ export {
   calculatePlanetaryPositions,
 };
 
-export {
-  processAstroQuestion,
-  classifyQuestionIntent,
-  type AstroQAResult,
-  type QATopic,
-} from './predictive/qa-matrix.ts';
+export { PRASHNA_TOPICS, PRASHNA_TOPIC_LIST, readQuestionTopic, KP_HORARY_TABLE } from './prashna/prashna.ts';
+export type { PrashnaResult, PrashnaTopic, PrashnaTopicId, Testimony } from './prashna/prashna.ts';
 
 export * from './types.ts';
 export * from './core/constants.ts';

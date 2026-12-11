@@ -2,17 +2,17 @@
   {
     "kind": "today",
     "slot": "morning",
-    "name": "Soft Morning Rise",
-    "description": "Today asks for a gentler pace. Your programs keep a grounded, unhurried shape. Over 17 minutes it wakes slowly, rises to your home tone, lifts and settles, between 7.2 and 12.6 Hz, then holds 10.7 Hz until you change it.",
-    "intent": "balance",
-    "recipeId": "even-keel",
+    "name": "Steady Morning Rise",
+    "description": "Today is an even, steady day. Your programs keep a grounded, unhurried shape. Over 17 minutes it wakes slowly, rises to your home tone, lifts and settles, between 7.2 and 12.6 Hz, then holds 10.7 Hz until you change it.",
+    "intent": "focus",
+    "recipeId": "quiet-momentum",
     "validFrom": "2026-11-27",
     "validTo": "2026-11-27",
     "composition": {
       "schema": "wellness-waves/arc@1",
       "slot": "morning",
-      "intent": "balance",
-      "recipeId": "even-keel",
+      "intent": "focus",
+      "recipeId": "quiet-momentum",
       "movements": [
         {
           "id": "morning.wake",
@@ -108,7 +108,7 @@
           "id": "morning.lift",
           "fromHz": 9.07,
           "toHz": 12.61,
-          "seconds": 270,
+          "seconds": 300,
           "depth": 0.24,
           "shape": "firm",
           "jitter": {
@@ -166,7 +166,7 @@
       ],
       "holdLast": true,
       "seed": "1992-06-21T08:45@51.5074,-0.1278|arc|2026-11-27|morning",
-      "totalSeconds": 990,
+      "totalSeconds": 1020,
       "versions": {
         "composer": "2.0.0",
         "rulebook": "2.1.0",
@@ -215,28 +215,28 @@
         ]
       },
       {
-        "ruleId": "tempo.soften",
+        "ruleId": "tempo.steady",
         "layer": "arc",
         "movements": []
       }
     ],
-    "contentHash": "5600d7897cc9738c21767fece5179385",
+    "contentHash": "0f796302280aaf4518df7838b6b6c04e",
     "genKey": "fixture-alex:1:today:morning:2026-11-27:arc-2.1.0"
   },
   {
     "kind": "today",
     "slot": "midday",
-    "name": "Soft Midday Current",
-    "description": "Today asks for a gentler pace. Your programs keep a grounded, unhurried shape. Over 15 minutes it resets, focuses, pauses and returns, between 9.07 and 12.5 Hz, then holds 11.6 Hz until you change it.",
-    "intent": "balance",
-    "recipeId": "even-keel",
+    "name": "Steady Midday Current",
+    "description": "Today is an even, steady day. Your programs keep a grounded, unhurried shape. Over 21 minutes it resets, focuses, drives, pauses and returns, between 9.07 and 15.2 Hz, then holds 11.6 Hz until you change it.",
+    "intent": "focus",
+    "recipeId": "quiet-momentum",
     "validFrom": "2026-11-27",
     "validTo": "2026-11-27",
     "composition": {
       "schema": "wellness-waves/arc@1",
       "slot": "midday",
-      "intent": "balance",
-      "recipeId": "even-keel",
+      "intent": "focus",
+      "recipeId": "quiet-momentum",
       "movements": [
         {
           "id": "midday.reset",
@@ -272,7 +272,7 @@
           "id": "midday.focus",
           "fromHz": 9.07,
           "toHz": 12.52,
-          "seconds": 320,
+          "seconds": 360,
           "depth": 0.24,
           "shape": "sine",
           "jitter": {
@@ -295,6 +295,35 @@
             {
               "source": "Saturn",
               "weight": 0.44
+            }
+          ],
+          "rules": [
+            "base.period"
+          ]
+        },
+        {
+          "id": "midday.drive",
+          "fromHz": 12.52,
+          "toHz": 15.2,
+          "seconds": 300,
+          "depth": 0.24,
+          "shape": "sine",
+          "jitter": {
+            "pct": 0.1,
+            "every": 2
+          },
+          "voices": [
+            {
+              "source": "Mars",
+              "weight": 1.49
+            },
+            {
+              "source": "Sun",
+              "weight": 1.36
+            },
+            {
+              "source": "Saturn",
+              "weight": 0.74
             }
           ],
           "rules": [
@@ -370,7 +399,7 @@
       ],
       "holdLast": true,
       "seed": "1992-06-21T08:45@51.5074,-0.1278|arc|2026-11-27|midday",
-      "totalSeconds": 920,
+      "totalSeconds": 1260,
       "versions": {
         "composer": "2.0.0",
         "rulebook": "2.1.0",
@@ -396,7 +425,8 @@
         "ruleId": "base.period",
         "layer": "arc",
         "movements": [
-          "midday.focus"
+          "midday.focus",
+          "midday.drive"
         ]
       },
       {
@@ -419,28 +449,28 @@
         ]
       },
       {
-        "ruleId": "tempo.soften",
+        "ruleId": "tempo.steady",
         "layer": "arc",
         "movements": []
       }
     ],
-    "contentHash": "9aaedfbc78d3c690c1c63066bb320bab",
+    "contentHash": "f3bff1583640c3d43a05be2988998fa2",
     "genKey": "fixture-alex:1:today:midday:2026-11-27:arc-2.1.0"
   },
   {
     "kind": "today",
     "slot": "evening",
-    "name": "Quiet Evening Descent",
-    "description": "Today asks for a slower start and plenty of pauses. Your evening winds down more slowly than most. Over 31 minutes it unwinds, grounds, releases, drifts and goes deep, between 1.04 and 9.07 Hz, then holds 1.04 Hz until you change it.",
-    "intent": "sleep",
-    "recipeId": "night-current",
+    "name": "Soft Evening Descent",
+    "description": "Today asks for a gentler pace. Your evening winds down more slowly than most. Over 31 minutes it unwinds, grounds, releases, drifts and goes deep, between 1.04 and 9.07 Hz, then holds 1.04 Hz until you change it.",
+    "intent": "meditate",
+    "recipeId": "open-space",
     "validFrom": "2026-11-27",
     "validTo": "2026-11-27",
     "composition": {
       "schema": "wellness-waves/arc@1",
       "slot": "evening",
-      "intent": "sleep",
-      "recipeId": "night-current",
+      "intent": "meditate",
+      "recipeId": "open-space",
       "movements": [
         {
           "id": "evening.unwind",
@@ -664,12 +694,12 @@
         ]
       },
       {
-        "ruleId": "tempo.rest",
+        "ruleId": "tempo.soften",
         "layer": "arc",
         "movements": []
       }
     ],
-    "contentHash": "efc9f0c1759215b0f70eda15d0bb7980",
+    "contentHash": "3280b820dec95236c8ef72e5e3504a77",
     "genKey": "fixture-alex:1:today:evening:2026-11-27:arc-2.1.0"
   },
   {

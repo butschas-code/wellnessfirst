@@ -800,7 +800,7 @@ export function topicReport(chart: ComprehensiveKundliResult, topicId: keyof typ
   const lc = planetCondition(chart, lord);
   const sb = (chart.shadbala as Record<string, any>)[lord];
   const vim = chart.vimshopaka?.[lord];
-  const cancelled = chart.extendedYogas?.some((y) => y.name === 'Neechabhanga Raja Yoga' && y.planets.includes(lord));
+  const cancelled = chart.extendedYogas?.some((y) => y.name.startsWith('Neechabhanga') && y.planets[0] === lord);
   const occupants = chart.houses[main - 1].planets as PlanetName[];
   const kc = planetCondition(chart, T.karaka);
   const strongArea = (bb ? bb.rank <= 4 : false) || a.points >= 30;

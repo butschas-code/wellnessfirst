@@ -2,7 +2,8 @@ import type { AscendantInfo, PlanetPosition, PlanetName } from '../types.ts';
 import { ZODIAC_SIGNS, DIGNITIES_MAP } from './constants.ts';
 import { getDivisionalSignIndex, type ShodashvargaId } from './shodashvarga.ts';
 import { compoundRelation } from './ephemeris.ts';
-import { drishtiValue } from './shadbala.ts';
+import { drishtiValue, isMercuryBenefic } from './shadbala.ts';
+import { calculateBhavaFrame, bhavaOf } from './bhavachalit.ts';
 import { norm360 } from './precision.ts';
 
 /* ═══════════ Vimshopaka Bala (BPHS ch. 7) ═══════════ */
@@ -84,14 +85,17 @@ export function calculateBhavaBala(
   planets: Record<PlanetName, PlanetPosition>,
   shadbala: Record<string, { totalVirupas: number }>
 ): BhavaBalaResult[] {
-  const ascL = ascendant.siderealLongitude;
-  const moonWaxing = norm360(planets.Moon.siderealLongitude - planets.Sun.siderealLongitude) <= 180;
-  const benefic = (p: PlanetName) => p === 'Jupiter' || p === 'Venus' || p === 'Mercury' || (p === 'Moon' && moonWaxing);
   const seven: PlanetName[] = ['Sun', 'Moon', 'Mars', 'Mercury', 'Jupiter', 'Venus', 'Saturn'];
+  // Bhava madhyas and occupancy from the Sripati frame (the same houses as the Bhava Chalit chart).
+  const frame = calculateBhavaFrame(ascendant);
+  const moonWaxing = norm360(planets.Moon.siderealLongitude - planets.Sun.siderealLongitude) <= 180;
+  const mercuryBenefic = isMercuryBenefic(planets);
+  const benefic = (p: PlanetName) => p === 'Jupiter' || p === 'Venus' || (p === 'Mercury' && mercuryBenefic) || (p === 'Moon' && moonWaxing);
+  const bhavaOfPlanet = Object.fromEntries(seven.map((p) => [p, bhavaOf(planets[p].siderealLongitude, frame)])) as Record<PlanetName, number>;
 
   const rows = Array.from({ length: 12 }, (_, i) => {
     const house = i + 1;
-    const madhya = norm360(ascL + i * 30); // equal-house bhava madhya from the Lagna degree
+    const madhya = frame.madhyas[i];
     const signIdx = Math.floor(madhya / 30);
     const lord = ZODIAC_SIGNS[signIdx].lord;
     const adhipati = shadbala[lord]?.totalVirupas ?? 0;
@@ -111,7 +115,7 @@ export function calculateBhavaBala(
 
     let occupation = 0;
     for (const p of seven) {
-      if (planets[p].house !== house) continue;
+      if (bhavaOfPlanet[p] !== house) continue;
       if (p === 'Jupiter' || p === 'Mercury') occupation += 60;
       if (p === 'Saturn' || p === 'Mars' || p === 'Sun') occupation -= 60;
     }

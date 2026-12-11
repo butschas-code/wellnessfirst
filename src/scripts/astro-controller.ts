@@ -16,13 +16,15 @@ import {
   calculateJanamKundli,
   calculatePanchang,
   calculateTimedChoghadiya,
-  calculateAshtakoota,
+  calculateAshtakootaBothWays,
   calculateRelationalSynastry,
+  calculatePlanetaryPositions,
   calculateGocharaTransits,
   calculatePrashnaKundli,
   calculateDerivedChart,
   calculateProgenyAnalysis,
-  processAstroQuestion,
+  PRASHNA_TOPIC_LIST,
+  type PrashnaTopicId,
   calculateYoginiDasha,
   calculateAshtottariDasha,
   calculateCharaDasha,
@@ -42,7 +44,6 @@ import {
   ELEMENTS,
   HOURS,
   ASK_LEVEL,
-  ASK_TOPIC,
   ASK_EXAMPLES,
   SYNERGY_PLAIN,
   DAILY_RHYTHM,
@@ -56,6 +57,7 @@ import * as I from '../lib/astro-insights.ts';
 import { buildReading } from '../lib/astro-reading.ts';
 import { nakshatraDay, upcomingShifts, weekAhead } from '../lib/astro-today.ts';
 import { chartSvg, type ChartStyle } from './astro-charts.ts';
+import { ASK_HISTORY_KEY, ASK_OUTCOMES, prashnaAnswerHtml, timeAgo, type AskRecord } from './astro-prashna-ui.ts';
 import { accountToken, loadAccountProfile, removeAccountProfile, saveAccountProfile, sameDetails } from './astro-account.ts';
 import {
   type GeocodedPlace,
@@ -69,7 +71,9 @@ import {
   storageSet,
   searchGlobalPlaces,
   buildUtcDate,
-  offsetForLocal,
+  resolveBirthOffset,
+  checkLocalTime,
+  historicIndiaTime,
   esc,
   fmtMonthYear,
   fmtISO,
@@ -158,6 +162,50 @@ const sub = (id: string, active: string, html: string) =>
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 const shortDate = (d: Date) => d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
 
+/**
+ * The note shown under a birth time when it needs a choice: a clock-change night (the time was skipped
+ * or happened twice at the place) or old Bombay/Calcutta city time. Shared by the main and partner forms.
+ */
+function birthTimeNote(o: {
+  place: GeocodedPlace | null;
+  date: string;
+  time: string;
+  unknown: boolean;
+  dstChoice: 'earlier' | 'later';
+  useIST: boolean;
+  dstName: string;
+  istId: string;
+  who: 'your' | 'their';
+}): { html: string; dstChoice: 'earlier' | 'later'; useIST: boolean } {
+  let { dstChoice, useIST } = o;
+  const p = o.place;
+  const parts: string[] = [];
+  if (p && o.date) {
+    const hist = historicIndiaTime(p.latitude, p.longitude, p.timezone || undefined, o.date);
+    if (hist) {
+      parts.push(`<p>Before ${hist.untilYear}, ${esc(hist.city)} kept its own local time, and birth records from then usually use it — so we use ${esc(hist.city)} time.</p><label class="lr-check mt-1"><input id="${o.istId}" type="checkbox" ${useIST ? 'checked' : ''} /><span>The time on the record is Indian Standard Time</span></label>`);
+    } else useIST = false;
+    if (p.timezone && !(hist && !useIST) && !o.unknown) {
+      try {
+        const c = checkLocalTime(p.timezone, o.date, o.time);
+        if (c.kind === 'normal') dstChoice = 'earlier';
+        else {
+          const q = c.kind === 'gap'
+            ? `The clocks went forward that night in this place, so ${esc(fmtClock(o.time))} never showed on a clock. Which did ${o.who === 'your' ? 'you' : 'they'} mean?`
+            : `The clocks went back that night in this place, so ${esc(fmtClock(o.time))} happened twice. Which one was it?`;
+          const [first, second] = c.kind === 'gap'
+            ? ['As if the clocks hadn’t changed yet', 'As if they already had']
+            : ['The first time (before the clocks went back)', 'The second time (after)'];
+          parts.push(`<p>${q}</p><div class="mt-1 flex flex-wrap gap-x-5 gap-y-1"><label class="lr-check"><input type="radio" name="${o.dstName}" value="earlier" ${dstChoice !== 'later' ? 'checked' : ''} /><span>${first}</span></label><label class="lr-check"><input type="radio" name="${o.dstName}" value="later" ${dstChoice === 'later' ? 'checked' : ''} /><span>${second}</span></label></div>`);
+        }
+      } catch {
+        parts.push(`<p>We couldn’t read the time zone for this place. Please choose the place again from the list.</p>`);
+      }
+    }
+  }
+  return { html: parts.join(''), dstChoice, useIST };
+}
+
 /** Quiet invitation to a one-to-one consultation. */
 function consultCta(topic: string, line?: string) {
   return `<aside class="lr-cta">
@@ -228,6 +276,10 @@ class LifeRhythm {
   private chartStyle: ChartStyle = 'north';
   private varga = 'D1';
   private subs: Record<string, string> = { today: 'overview', you: 'profile', seasons: 'chapter', people: 'partner', decide: 'ask' };
+  /** Intake: reading chosen for a clock-change night, and whether an old-India-city birth time is IST. */
+  private dstChoice: 'earlier' | 'later' = 'earlier';
+  private useIST = false;
+  private tzNote: HTMLElement | null = null;
 
   private app = document.getElementById('lr-app') as HTMLElement;
   private results = document.getElementById('lr-results') as HTMLElement;
@@ -347,7 +399,33 @@ class LifeRhythm {
     this.timePicker = picker;
 
     (document.getElementById('lr-date') as HTMLInputElement).max = fmtISO(new Date());
-    attachPlaceSearch(placeInput, placeList, (p) => (this.place = p));
+    attachPlaceSearch(placeInput, placeList, (p) => {
+      this.place = p;
+      this.refreshTzNote();
+    });
+    // Inline note for clock-change nights and pre-IST city times (created here; the page has no slot for it).
+    const hint = document.getElementById('lr-time-hint');
+    if (hint && !document.getElementById('lr-tz-note')) {
+      const box = document.createElement('div');
+      box.id = 'lr-tz-note';
+      box.className = 'lr-hint';
+      box.setAttribute('aria-live', 'polite');
+      box.hidden = true;
+      hint.insertAdjacentElement('afterend', box);
+      box.addEventListener('change', (e) => {
+        const el = e.target as HTMLInputElement;
+        if (el.name === 'lr-dst') this.dstChoice = el.value === 'later' ? 'later' : 'earlier';
+        if (el.id === 'lr-ist') this.useIST = el.checked;
+        this.refreshTzNote();
+      });
+    }
+    this.tzNote = document.getElementById('lr-tz-note');
+    const refresh = () => window.setTimeout(() => this.refreshTzNote(), 0);
+    document.getElementById('lr-date')?.addEventListener('change', refresh);
+    const pickerEl = document.querySelector<HTMLElement>('[data-lr-timepicker="lr-time"]');
+    pickerEl?.addEventListener('change', refresh);
+    pickerEl?.addEventListener('click', refresh);
+    unknown.addEventListener('change', refresh);
     unknown.addEventListener('change', () => {
       picker.setDisabled(unknown.checked);
       document.getElementById('lr-time-hint')!.textContent = unknown.checked
@@ -376,7 +454,22 @@ class LifeRhythm {
       }
       err.hidden = true;
       const p = this.place!;
-      const profile: UserBirthProfile = { name, birthDate: date, birthTime: t, isTimeUnknown: isUnknown, cityName: placeInput.value, latitude: p.latitude, longitude: p.longitude, timezone: offsetForLocal(p.timezone, date, t), ianaTimezone: p.timezone };
+      const base: UserBirthProfile = {
+        name, birthDate: date, birthTime: t, isTimeUnknown: isUnknown, cityName: placeInput.value, latitude: p.latitude, longitude: p.longitude,
+        timezone: p.fixedOffset ?? 0,
+        ...(p.timezone ? { ianaTimezone: p.timezone } : {}),
+        ...(this.dstChoice === 'later' ? { dstChoice: 'later' as const } : {}),
+        ...(this.useIST ? { useIST: true } : {}),
+      };
+      let profile: UserBirthProfile;
+      try {
+        if (!p.timezone && p.fixedOffset === undefined) throw new Error('no zone');
+        profile = { ...base, timezone: resolveBirthOffset(base) };
+      } catch {
+        err.textContent = 'We couldn’t work out the time zone for this place. Please choose the place again from the list.';
+        err.hidden = false;
+        return;
+      }
       this.run(profile, true);
       // Saved only with the member's explicit consent (the checkbox), never by default.
       if (this.token && (document.getElementById('lr-save-account') as HTMLInputElement | null)?.checked) void this.saveToAccount(profile);
@@ -401,7 +494,51 @@ class LifeRhythm {
     unknown.checked = p.isTimeUnknown;
     this.timePicker?.setDisabled(p.isTimeUnknown);
     (document.getElementById('lr-place') as HTMLInputElement).value = p.cityName;
-    this.place = { id: 0, name: p.cityName, country: '', latitude: p.latitude, longitude: p.longitude, timezone: p.ianaTimezone || 'UTC' };
+    // No IANA zone saved: keep the stored offset rather than pretending the place is on UTC.
+    this.place = { id: 0, name: p.cityName, country: '', latitude: p.latitude, longitude: p.longitude, timezone: p.ianaTimezone ?? '', ...(p.ianaTimezone ? {} : { fixedOffset: p.timezone }) };
+    this.dstChoice = p.dstChoice ?? 'earlier';
+    this.useIST = !!p.useIST;
+    this.refreshTzNote();
+  }
+
+  /** Short inline note under the birth time: clock-change nights and old Bombay/Calcutta city time. */
+  private refreshTzNote() {
+    const box = this.tzNote;
+    if (!box) return;
+    const isUnknown = (document.getElementById('lr-time-unknown') as HTMLInputElement | null)?.checked ?? false;
+    const n = birthTimeNote({
+      place: this.place,
+      date: (document.getElementById('lr-date') as HTMLInputElement | null)?.value ?? '',
+      time: isUnknown ? '12:00' : (document.getElementById('lr-time') as HTMLInputElement | null)?.value || '12:00',
+      unknown: isUnknown,
+      dstChoice: this.dstChoice,
+      useIST: this.useIST,
+      dstName: 'lr-dst',
+      istId: 'lr-ist',
+      who: 'your',
+    });
+    this.dstChoice = n.dstChoice;
+    this.useIST = n.useIST;
+    box.innerHTML = n.html;
+    box.hidden = !n.html;
+  }
+
+  /** Time unknown: where the Moon was at the start and end of the birth day (local time). */
+  private moonDayRange(p: UserBirthProfile) {
+    if (!p.isTimeUnknown) return null;
+    const at = (t: string) => {
+      let tz: number;
+      try {
+        tz = resolveBirthOffset(p, t);
+      } catch {
+        tz = p.timezone;
+      }
+      const m = calculatePlanetaryPositions(buildUtcDate(p.birthDate, t, tz), 0).Moon;
+      return { lon: m.siderealLongitude, sign: m.sign.name, nak: m.nakshatra.name };
+    };
+    const from = at('00:00');
+    const to = at('23:59');
+    return { from, to, signChanges: from.sign !== to.sign, nakChanges: from.nak !== to.nak };
   }
 
   /* ─── Chrome: tabs, sub-tabs, mode ─── */
@@ -508,6 +645,7 @@ class LifeRhythm {
       if (sel.value === 'add') {
         (document.getElementById('lr-form') as HTMLFormElement).reset();
         this.place = null;
+        this.refreshTzNote();
         this.timePicker?.set('12:00');
         document.getElementById('lr-intake')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
         sel.value = '0';
@@ -557,7 +695,12 @@ class LifeRhythm {
   }
 
   private compute(p: UserBirthProfile): ComprehensiveKundliResult {
-    const tz = p.ianaTimezone ? offsetForLocal(p.ianaTimezone, p.birthDate, p.birthTime) : p.timezone;
+    let tz: number;
+    try {
+      tz = resolveBirthOffset(p);
+    } catch {
+      tz = p.timezone; // unreadable zone on a stored profile: the offset saved at entry
+    }
     return calculateJanamKundli({ date: buildUtcDate(p.birthDate, p.birthTime, tz), latitude: p.latitude, longitude: p.longitude, timezone: tz });
   }
 
@@ -567,7 +710,12 @@ class LifeRhythm {
     document.getElementById('lr-head-meta')!.textContent = [`Born ${fmtBirthDate(p.birthDate)}`, p.isTimeUnknown ? 'time not known' : fmtClock(p.birthTime), p.cityName].join(' · ');
     const note = document.getElementById('lr-head-note')!;
     note.hidden = !p.isTimeUnknown;
-    note.textContent = 'Without a birth time we’ve used midday. Your life chapters are still reliable; your rising sign, life areas and daily details are approximate.';
+    const r = this.moonDayRange(p);
+    if (r && (r.signChanges || r.nakChanges)) {
+      note.innerHTML = `${esc(`Without a birth time we’ve used midday. The Moon moved on to a new ${r.signChanges ? 'zodiac sign' : 'star group'} during the day you were born, so your life chapters and partner matching may differ depending on the actual time. Your rising sign, life areas and daily details are approximate.`)}<span class="lr-pro"> Moon at 00:00: ${esc(r.from.sign)} · ${esc(r.from.nak)}; at 23:59: ${esc(r.to.sign)} · ${esc(r.to.nak)}.</span>`;
+    } else {
+      note.textContent = 'Without a birth time we’ve used midday. Your life chapters are still reliable; your rising sign, life areas and daily details are approximate.';
+    }
   }
 
   /**
@@ -681,6 +829,10 @@ class LifeRhythm {
     const keyDateLabel = keySolar.sunrise.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', timeZone: loc.timeZone });
     const keyIsToday = calDay(keySolar.sunrise) === calDay(now);
     const keyWhen = afterSunset ? (keyIsToday ? 'Later today · ' : 'Tomorrow · ') : '';
+    // Panchang end times: clock time, with the weekday when it falls on another calendar day.
+    const tEnd = (d?: Date) => (d ? `${t(d)}${calDay(d) === calDay(now) ? '' : ` ${d.toLocaleDateString('en-GB', { weekday: 'short', timeZone: loc.timeZone })}`}` : '—');
+    const nakEnds = panchang.nakshatra.endsAt;
+    const starLine = nakEnds ? `The Moon enters its next star at ${tEnd(nakEnds)}${nakEnds.getTime() - now.getTime() < 6 * 3_600_000 ? ', so today’s character changes later on' : ''}.` : '';
 
     const keyWindows = `
       <section class="lr-section">
@@ -720,24 +872,25 @@ class LifeRhythm {
         <div class="lr-card-quiet"><p class="lr-label-sm">Keep off your plate</p>${labeledList(C.TODAY_AVOID, true)}</div>
       </div>
 
-      ${this.todayExtrasHtml(day, panchang.nakshatra.name, keySlots, keyMu.rahuKalam, now, t, { day: `${keyIsToday ? 'today' : 'tomorrow'}, ${keyDateLabel}`, afterSunset }, loc, keyWindows)}
+      ${this.todayExtrasHtml(day, panchang.nakshatra.name, keySlots, keyMu.rahuKalam, now, t, { day: `${keyIsToday ? 'today' : 'tomorrow'}, ${keyDateLabel}`, afterSunset }, loc, keyWindows, starLine)}
 
       ${afterSunset ? '' : keyWindows}
 
       ${proBlock(
         kv([
           ['Weekday (Vara)', `${esc(panchang.vara.name)} · ${esc(panchang.vara.lord)}`],
-          ['Tithi', `${esc(panchang.tithi.name)} · ${esc(panchang.tithi.paksha)} (${Math.round(panchang.tithi.percentageElapsed)}%)`],
-          ['Moon nakshatra', `${esc(panchang.nakshatra.name)} pada ${panchang.nakshatra.pada} · ${esc(panchang.nakshatra.lord)}`],
-          ['Yoga · Karana', `${esc(panchang.yoga.name)} · ${esc(panchang.karana.name)}`],
+          ['Tithi', `${esc(panchang.tithi.name)} · ${esc(panchang.tithi.paksha)} (${Math.round(panchang.tithi.percentageElapsed)}%) · ends ${tEnd(panchang.tithi.endsAt)}`],
+          ['Udaya tithi (at sunrise)', panchang.udayaTithi ? `${esc(panchang.udayaTithi.name)} · ${esc(panchang.udayaTithi.paksha)}` : '—'],
+          ['Moon nakshatra', `${esc(panchang.nakshatra.name)} pada ${panchang.nakshatra.pada} · ${esc(panchang.nakshatra.lord)} · ends ${tEnd(panchang.nakshatra.endsAt)}`],
+          ['Yoga · Karana', `${esc(panchang.yoga.name)} (ends ${tEnd(panchang.yoga.endsAt)}) · ${esc(panchang.karana.name)} (ends ${tEnd(panchang.karana.endsAt)})`],
           ['Sunrise · Sunset', `${t(solar.sunrise)} · ${t(solar.sunset)}`],
           ['Rahu · Yama · Gulika', `${esc(panchang.muhurats.rahuKalam.start)} · ${esc(panchang.muhurats.yamagandam.start)} · ${esc(panchang.muhurats.gulikaKalam.start)}`],
           ['Sade Sati', gochara.saturnSadeSatiActive ? 'Active' : 'Not active'],
           ['Transit tone', esc(gochara.generalTransitTone)],
         ]) +
           `<div class="mt-5">${table(
-            ['Graha', 'Sign', 'From Moon', 'From Lagna', 'SAV', 'Gochara', 'Vedha'],
-            gochara.transits.map((x) => [esc(x.planet), esc(x.transitingSign), `H${x.transitingHouseFromMoon}`, `H${x.transitingHouseFromLagna}`, String(x.savPointsInHouse), x.isFavorable ? 'Favourable' : '<span class="muted">Unfavourable</span>', x.hasVedha ? `Yes (${esc(x.vedhaCausingPlanet ?? '')})` : '<span class="muted">—</span>'])
+            ['Graha', 'Sign', 'From Moon', 'From Lagna', 'BAV · SAV', 'Kakshya', 'Gochara', 'Vedha'],
+            gochara.transits.map((x) => [esc(x.planet), esc(x.transitingSign), `H${x.transitingHouseFromMoon}`, `H${x.transitingHouseFromLagna}`, `${x.bavBindus ?? '—'} · ${x.savPointsInHouse}`, x.kakshya ? `${esc(x.kakshya.lord)}${x.kakshya.givesBindu ? ' (bindu)' : ''}` : '<span class="muted">—</span>', x.isFavorable ? 'Favourable' : '<span class="muted">Unfavourable</span>', x.hasVedha ? `Yes (${esc(x.vedhaCausingPlanet ?? '')})` : '<span class="muted">—</span>'])
           )}</div>`,
         'Pro detail · Panchang & Gochara'
       )}`;
@@ -765,7 +918,8 @@ class LifeRhythm {
     t: (d: Date) => string,
     planFor: { day: string; afterSunset: boolean },
     loc: TodayPlace,
-    tomorrowExtra = ''
+    tomorrowExtra = '',
+    starLine = ''
   ) {
     const chart = this.chart!;
     const clear = (s: { start: Date; end: Date }) => !(s.start < rahu.end && s.end > rahu.start);
@@ -809,6 +963,7 @@ class LifeRhythm {
             <ul class="mt-1.5 list-disc space-y-1 pl-5 text-[0.9375rem] text-charcoal">${nd.good.map((g) => `<li>${esc(g)}</li>`).join('')}</ul>
             <p class="mt-3 text-sm font-medium text-ink">Better avoided</p>
             <ul class="mt-1.5 list-disc space-y-1 pl-5 text-[0.9375rem] text-ink-500">${nd.avoid.map((g) => `<li>${esc(g)}</li>`).join('')}</ul>
+            ${starLine ? `<p class="mt-3 text-sm text-ink-500">${esc(starLine)}</p>` : ''}
             ${ev(`The Moon's nakshatra today is ${nakName}. Muhurta texts group the 27 nakshatras by nature (fixed, moving, quick, soft, mixed, sharp, fierce); each group suits different kinds of action.`)}
           </article>
           <article class="lr-card">
@@ -1304,7 +1459,7 @@ class LifeRhythm {
     const cycles = `
       ${intro('Long cycles', 'The slow rhythms behind your years', 'Some influences last for years. Knowing where you are in them helps you pace yourself.')}
       <div class="mt-10 grid gap-5 md:grid-cols-2">
-        <article class="${ss.isActive ? 'lr-card-quiet' : 'lr-card'}"><p class="lr-label-sm">Consolidation cycle</p><h4 class="lr-h3 mt-2">${esc(lc.label)}</h4><p class="mt-2 text-[0.9375rem] leading-relaxed text-charcoal">${esc(lc.text)}</p>${saturn.until ? `<p class="mt-3 text-sm font-medium text-ink">Saturn changes sign around ${esc(longDate(saturn.until))}</p>` : ''}${ev(`Sade Sati: ${ss.phase} · Saturn in ${ss.saturnSign}, natal Moon ${ss.moonSign}`)}</article>
+        <article class="${ss.isActive ? 'lr-card-quiet' : 'lr-card'}"><p class="lr-label-sm">Consolidation cycle</p><h4 class="lr-h3 mt-2">${esc(lc.label)}</h4><p class="mt-2 text-[0.9375rem] leading-relaxed text-charcoal">${esc(lc.text)}</p>${saturn.until ? `<p class="mt-3 text-sm font-medium text-ink">Saturn changes sign around ${esc(longDate(saturn.until))}</p>` : ''}${ev(`Sade Sati: ${ss.phase} · Saturn in ${ss.saturnSign}, natal Moon ${ss.moonSign}${ss.currentCycle ? ` · this cycle ${ss.currentCycle.start.toISOString().slice(0, 10)} – ${ss.currentCycle.end.toISOString().slice(0, 10)}` : ''}${ss.nextCycle ? ` · next ${ss.nextCycle.start.toISOString().slice(0, 10)} – ${ss.nextCycle.end.toISOString().slice(0, 10)}` : ''}${ss.ashtamaShani ? ' · Ashtama Shani' : ss.kantakaShani ? ' · Kantaka Shani' : ''}`)}</article>
         <article class="${jupiter.favourable ? 'lr-card' : 'lr-card-quiet'}"><p class="lr-label-sm">Growth cycle</p><h4 class="lr-h3 mt-2">${jupiter.favourable ? 'Jupiter is helping you' : 'Jupiter’s help is quieter now'}</h4><p class="mt-2 text-[0.9375rem] leading-relaxed text-charcoal">${esc(jupiter.plain)}</p>${jupiter.until ? `<p class="mt-3 text-sm font-medium text-ink">Until about ${esc(longDate(jupiter.until))}</p>` : ''}${ev(jupiter.evidence)}</article>
       </div>`;
 
@@ -1332,7 +1487,7 @@ class LifeRhythm {
           <p class="lr-label-sm mt-6">Do this year</p>${list(C.AREA_PLAYBOOK[v.muntha.house].act)}
           ${ev(`Muntha is the year's progressed point: it starts in your Lagna sign at birth and moves one sign per year. This year it is in ${v.muntha.sign}, the ${I.ORD(v.muntha.house)} house of the year chart, ruled by ${v.muntha.lord}. Muntha in the 1st, 9th, 10th or 11th is read as supportive; in the 6th, 8th or 12th as demanding.`)}</article>
         <article class="lr-card"><p class="lr-label-sm">The planet in charge of this year</p><h4 class="lr-h2 mt-2">${esc(yl)}</h4><p class="mt-3 text-[0.9875rem] leading-relaxed text-charcoal">${esc(yl)} brings ${esc(I.PLANET_NATURE[yl].brings)} to this year, and works best through ${esc(I.PLANET_NATURE[yl].works)}. In the year chart it sits in your ${esc(C.LIFE_AREA[ylHouse].name.toLowerCase())} area. In your birth chart it is ${esc(ylNatal.phrase)}.</p>
-          ${ev(`The year lord (Varsheshvara) is chosen from five office-holders (Pancha-adhikari): the strongest of them that aspects the year chart's Lagna. Candidates: ${v.candidates.map((c) => `${c.role} ${c.planet}${c.aspectsLagna ? ' (aspects)' : ''}`).join(' · ')}`)}</article>
+          ${ev(`The year lord (Varsheshvara) is chosen from five office-holders (Pancha-adhikari): the strongest of them by Pancha-vargiya bala that aspects the year chart's Lagna. Candidates: ${v.candidates.map((c) => `${c.role} ${c.planet} ${c.strength.toFixed(1)}${c.aspectsLagna ? ' (aspects)' : ''}`).join(' · ')}`)}</article>
       </div>
       <section class="lr-section">
         ${sectionHead('Month by month', 'The year is split into nine periods — each lights up a different part of life.')}
@@ -1424,16 +1579,25 @@ class LifeRhythm {
     const cs = C.CHILD_STYLE[h5el];
     let progenyPro = '';
     try {
-      const pg = calculateProgenyAnalysis(chart, 'Joint');
+      // Beeja sphuta comes from the man's chart and Kshetra from the woman's: use the partner's chart
+      // when the pair's roles are known, otherwise show the user's own values for either case.
+      const role = this.partnerChart ? this.partner?.matchRole : undefined;
+      const userGender = role === 'self' ? 'Female' : role === 'partner' ? 'Male' : 'Joint';
+      const pg = calculateProgenyAnalysis(chart, userGender, userGender === 'Joint' ? undefined : this.partnerChart!);
       const dc = calculateDerivedChart(chart, 'First Child');
+      const d7 = pg.d7SaptamsaOverview;
       const rows: Array<[string, string]> = [
         ['5H (D1)', `${esc(pg.fifthHouseD1Status.sign)} · lord ${esc(pg.fifthHouseD1Status.lord)}${pg.fifthHouseD1Status.occupyingPlanets.length ? ` · ${esc(pg.fifthHouseD1Status.occupyingPlanets.join(', '))}` : ''}`],
         ['Jupiter aspect on 5H', pg.fifthHouseD1Status.jupiterAspect ? 'Yes' : 'No'],
-        ['D7 5H sign', esc(pg.d7SaptamsaOverview.fifthHouseD7Sign)],
+        ['D7 5H', `${esc(d7.fifthHouseD7Sign)} · lord ${esc(d7.fifthLordD7)} in H${d7.fifthLordD7House}${[...d7.beneficsInD7Fifth, ...d7.maleficsInD7Fifth].length ? ` · ${esc([...d7.beneficsInD7Fifth, ...d7.maleficsInD7Fifth].join(', '))}` : ''}`],
+        ['D7 Jupiter', `${esc(d7.jupiterD7Sign)} · H${d7.jupiterD7House} · ${esc(d7.jupiterD7Dignity)}`],
         ['Derived lagna (1st child)', `${esc(dc.derivedAscendantSign)} · ${esc(dc.derivedAscendantLord)}`],
       ];
-      if (pg.maleBeejaSphuta) rows.push(['Beeja sphuta', `${esc(pg.maleBeejaSphuta.sign)} ${esc(pg.maleBeejaSphuta.degreeInSign)} · ${esc(pg.maleBeejaSphuta.vitalityScore)}`]);
-      if (pg.femaleKshetraSphuta) rows.push(['Kshetra sphuta', `${esc(pg.femaleKshetraSphuta.sign)} ${esc(pg.femaleKshetraSphuta.degreeInSign)} · ${esc(pg.femaleKshetraSphuta.receptivityScore)}`]);
+      const pName = this.partner?.name || 'partner';
+      const whose = (src: 'self' | 'partner' | undefined, ifUnknown: string) =>
+        userGender === 'Joint' ? ifUnknown : src === 'partner' ? `${pName}’s chart` : 'your chart';
+      if (pg.maleBeejaSphuta) rows.push([`Beeja sphuta (${whose(pg.sphutaSource.beeja, 'if you are the man')})`, `${esc(pg.maleBeejaSphuta.sign)} ${esc(pg.maleBeejaSphuta.degreeInSign)} · ${esc(pg.maleBeejaSphuta.vitalityScore)}`]);
+      if (pg.femaleKshetraSphuta) rows.push([`Kshetra sphuta (${whose(pg.sphutaSource.kshetra, 'if you are the woman')})`, `${esc(pg.femaleKshetraSphuta.sign)} ${esc(pg.femaleKshetraSphuta.degreeInSign)} · ${esc(pg.femaleKshetraSphuta.receptivityScore)}`]);
       progenyPro = proBlock(kv(rows) + `<p class="mt-3">${esc(pg.d7SaptamsaOverview.progenySummary)}</p>`, 'Pro detail · Saptamsa, sphutas, Bhavat Bhavam');
     } catch {
       /* optional module */
@@ -1449,6 +1613,13 @@ class LifeRhythm {
     const a = this.subs.people;
     panel.innerHTML = subnav('People', [['partner', 'Partner'], ['children', 'Children']], a) + sub('partner', a, partner) + sub('children', a, children);
     if (!this.partnerChart) this.bindPartnerForm(panel);
+    panel.querySelector<HTMLSelectElement>('[data-lr-role]')?.addEventListener('change', (e) => {
+      const v = (e.target as HTMLSelectElement).value;
+      if (!this.partner || (v !== 'self' && v !== 'partner' && v !== 'na')) return;
+      this.partner = { ...this.partner, matchRole: v };
+      storageSet(PARTNER_STORAGE_KEY, this.partner);
+      this.renderPeople();
+    });
     panel.querySelector('[data-lr-partner-reset]')?.addEventListener('click', () => {
       this.partner = null;
       this.partnerChart = null;
@@ -1460,19 +1631,53 @@ class LifeRhythm {
   private partnerResult(): string {
     const a = this.chart!;
     const b = this.partnerChart!;
-    const k = calculateAshtakoota(a.planets.Moon.siderealLongitude, b.planets.Moon.siderealLongitude);
+    // Traditional scoring has fixed bride/groom roles: the user says who is the woman, or "not applicable"
+    // (then both directions are scored and averaged). Unset (older saved partners) is treated like "not applicable".
+    const role = this.partner!.matchRole;
+    const both = calculateAshtakootaBothWays(a.planets.Moon.siderealLongitude, b.planets.Moon.siderealLongitude, { manglikA: a.doshas.manglik.isManglik, manglikB: b.doshas.manglik.isManglik });
+    const exact = role === 'self' ? both.aAsBride : role === 'partner' ? both.bAsBride : null;
+    const k = exact ?? both.aAsBride; // doshas are the same either way round
+    const total = exact ? exact.totalScore : both.averageTotal;
     const syn = calculateRelationalSynastry(a, b, 'Spousal / Romantic');
-    const cp = compatibilityCopy(k.totalScore);
+    const cp = compatibilityCopy(total);
     const you = this.profile!.name || 'You';
     const them = this.partner!.name || 'Them';
-    const cats = Object.entries(k.categories) as Array<[string, { maxScore: number; obtainedScore: number; name: string; description: string }]>;
+    type Cat = { maxScore: number; obtainedScore: number; name: string; description: string; cancelled?: boolean; cancellationReason?: string };
+    const cats = (Object.entries(k.categories) as Array<[string, Cat]>).map(([key, c]): [string, Cat] =>
+      exact ? [key, c] : [key, { ...c, obtainedScore: (c.obtainedScore + (both.bAsBride.categories as Record<string, Cat>)[key].obtainedScore) / 2 }]
+    );
+    const fmtPts = (n: number) => String(Math.round(n * 100) / 100);
+    const roleSelect = `<label class="mt-4 flex flex-wrap items-center gap-2 text-sm text-ink-500"><span>For the traditional scoring, who is the woman?</span><select class="input-wfg !w-auto !min-h-0 !py-1 text-sm" data-lr-role><option value="" ${role ? '' : 'selected'} disabled>Choose…</option><option value="self" ${role === 'self' ? 'selected' : ''}>${esc(this.profile!.name || 'Me')}</option><option value="partner" ${role === 'partner' ? 'selected' : ''}>${esc(this.partner!.name || 'My partner')}</option><option value="na" ${role === 'na' ? 'selected' : ''}>Not applicable</option></select></label>`;
+    const notes: string[] = [];
+    if (!exact) notes.push(role === 'na' ? 'The traditional method scores a woman’s and a man’s chart in set roles, so we scored it both ways round and show the average.' : 'Choose who is the woman above for the exact traditional score. Until then we show the average of both ways round.');
+    if (k.doshas?.nadi.cancelled) notes.push('A traditional warning sign about health and family compatibility is present, but a classical exception cancels it, so it isn’t counted against you.');
+    if (k.doshas?.bhakoot.cancelled) notes.push('A traditional warning sign about shared direction is present, but a classical exception cancels it, so it isn’t counted against you.');
+    if (k.doshas?.manglik?.cancelled) notes.push('You both have the same traditional Mars condition, which by custom cancels out between you.');
+    else if (k.doshas?.manglik?.present) notes.push('One of you has a traditional Mars condition that the other doesn’t share. Traditionally it is weighed separately from this score.');
+    const dayNote = (pp: UserBirthProfile, who: string) => {
+      const r = this.moonDayRange(pp);
+      if (!r || (!r.signChanges && !r.nakChanges)) return null;
+      const alt = (lon: number) => {
+        const isUser = pp === this.profile;
+        const userMoon = isUser ? lon : a.planets.Moon.siderealLongitude;
+        const partnerMoon = isUser ? b.planets.Moon.siderealLongitude : lon;
+        const x = calculateAshtakootaBothWays(userMoon, partnerMoon, { manglikA: a.doshas.manglik.isManglik, manglikB: b.doshas.manglik.isManglik });
+        return role === 'self' ? x.aAsBride.totalScore : role === 'partner' ? x.bAsBride.totalScore : x.averageTotal;
+      };
+      return {
+        plain: `${who} birth time isn’t known, and the Moon moved on during that day, so this score could be different with the actual time.`,
+        pro: `${who === 'Your' ? 'You' : who.replace(/’s$/, '')}: time unknown. Moon at 00:00 ${r.from.sign} · ${r.from.nak} → ${fmtPts(alt(r.from.lon))} / 36; at 23:59 ${r.to.sign} · ${r.to.nak} → ${fmtPts(alt(r.to.lon))} / 36.`,
+      };
+    };
+    const days = [dayNote(this.profile!, 'Your'), dayNote(this.partner!, `${them}’s`)].filter((x): x is { plain: string; pro: string } => !!x);
+    for (const d of days) notes.push(d.plain);
     const mdA = I.chapterInsight(a, a.dasha.currentDasha.mahadasha);
     const mdB = I.chapterInsight(b, b.dasha.currentDasha.mahadasha);
     return `
       <div class="lr-card">
         <div class="flex flex-col gap-8 md:flex-row md:items-center">
-          <div class="lr-ring shrink-0" style="--p:${Math.round((k.totalScore / 36) * 100)}" role="img" aria-label="${esc(cp.headline)}"><div><div><p class="font-display text-3xl text-ink">${k.totalScore}</p><p class="text-xs text-ink-500">of 36</p></div></div></div>
-          <div class="flex-1"><p class="lr-label-sm">${esc(you)} &amp; ${esc(them)}</p><p class="lr-h2 mt-2">${esc(cp.headline)}</p><p class="lr-sub max-w-2xl">${esc(cp.body)}</p><p class="mt-4 text-[0.9375rem] text-charcoal">${esc(SYNERGY_PLAIN[syn.dashaResonance.mutualSynergy] ?? '')}</p></div>
+          <div class="lr-ring shrink-0" style="--p:${Math.round((total / 36) * 100)}" role="img" aria-label="${esc(cp.headline)}"><div><div><p class="font-display text-3xl text-ink">${fmtPts(total)}</p><p class="text-xs text-ink-500">of 36</p></div></div></div>
+          <div class="flex-1"><p class="lr-label-sm">${esc(you)} &amp; ${esc(them)}</p><p class="lr-h2 mt-2">${esc(cp.headline)}</p><p class="lr-sub max-w-2xl">${esc(cp.body)}</p><p class="mt-4 text-[0.9375rem] text-charcoal">${esc(SYNERGY_PLAIN[syn.dashaResonance.mutualSynergy] ?? '')}</p>${roleSelect}${notes.length ? `<ul class="mt-3 list-disc space-y-1 pl-5 text-sm text-ink-500">${notes.map((n) => `<li>${esc(n)}</li>`).join('')}</ul>` : ''}</div>
           <button type="button" class="lr-textbtn self-start md:self-center" data-lr-partner-reset>Compare someone else</button>
         </div>
         <div class="mt-8 grid gap-4 border-t border-line pt-6 sm:grid-cols-2">
@@ -1491,7 +1696,15 @@ class LifeRhythm {
         <p class="mt-8 max-w-2xl text-sm leading-relaxed text-ink-500">Areas marked “needs care” are where clear, kind conversations help most. No score decides a relationship.</p>
         ${consultCta('relationship', 'Want to understand this relationship properly? A couples or partnership consultation goes through both charts with you — strengths, friction points and timing.')}
       </div>
-      ${proBlock(table(['Koota', 'Score', 'Max', 'Note'], cats.map(([, c]) => [esc(c.name), String(c.obtainedScore), String(c.maxScore), `<span class="muted">${esc(c.description)}</span>`])) + `<div class="mt-5">${kv([['Ashtakoota', `${k.totalScore} / 36 (${k.percentage}%) · ${esc(k.verdict)}`], ['Moon nakshatras', `${esc(a.planets.Moon.nakshatra.name)} · ${esc(b.planets.Moon.nakshatra.name)}`], ['Mahadashas', `${esc(syn.dashaResonance.partnerAMahadasha)} · ${esc(syn.dashaResonance.partnerBMahadasha)}`], ['Manglik A / B', `${a.doshas.manglik.isManglik ? esc(a.doshas.manglik.severity) : 'No'} / ${b.doshas.manglik.isManglik ? esc(b.doshas.manglik.severity) : 'No'}`]])}</div>` + (syn.crossContacts.length ? `<div class="mt-5">${table(['A planet', 'In B house', 'Contact', 'With'], syn.crossContacts.map((c) => [esc(c.planetA), `H${c.houseInChartB}`, esc(c.contactType), esc(c.contactPartnerPlanet ?? '—')]))}</div>` : '') + `<p class="mt-3">${esc(syn.dashaResonance.guidance)} ${esc(syn.overallPacingVerdict)}</p>`, 'Pro detail · Ashtakoota & synastry')}`;
+      ${proBlock(table(['Koota', 'Score', 'Max', 'Note'], cats.map(([, c]) => [esc(c.name), fmtPts(c.obtainedScore), String(c.maxScore), `<span class="muted">${esc(c.description)}</span>`])) + `<div class="mt-5">${kv([
+        ['Ashtakoota', exact ? `${exact.totalScore} / 36 (${exact.percentage}%) · ${esc(exact.verdict)}${exact.rawTotalScore !== exact.totalScore ? ` · ${exact.rawTotalScore} before cancellations` : ''}` : `${fmtPts(both.averageTotal)} / 36 average · ${esc(you)} as bride ${both.aAsBride.totalScore}, ${esc(them)} as bride ${both.bAsBride.totalScore}`],
+        ['Scored as', exact ? `Bride ${esc(role === 'self' ? you : them)} · groom ${esc(role === 'self' ? them : you)}` : 'Both directions averaged'],
+        ['Moon nakshatras', `${esc(a.planets.Moon.nakshatra.name)} · ${esc(b.planets.Moon.nakshatra.name)}`],
+        ['Nadi dosha', k.doshas?.nadi.present ? (k.doshas.nadi.cancelled ? `Cancelled — ${esc(k.doshas.nadi.reason ?? '')}` : 'Present') : 'No'],
+        ['Bhakoot dosha', k.doshas?.bhakoot.present ? (k.doshas.bhakoot.cancelled ? `Cancelled — ${esc(k.doshas.bhakoot.reason ?? '')}` : 'Present') : 'No'],
+        ['Mahadashas', `${esc(syn.dashaResonance.partnerAMahadasha)} · ${esc(syn.dashaResonance.partnerBMahadasha)}`],
+        ['Manglik A / B', `${a.doshas.manglik.isManglik ? esc(a.doshas.manglik.severity) : 'No'} / ${b.doshas.manglik.isManglik ? esc(b.doshas.manglik.severity) : 'No'}${k.doshas?.manglik?.cancelled ? ' · cancelled by matching (both Manglik)' : ''}`],
+      ])}</div>` + (days.length ? `<p class="mt-3">${days.map((d) => esc(d.pro)).join(' ')}</p>` : '') + (syn.crossContacts.length ? `<div class="mt-5">${table(['A planet', 'In B house', 'Contact', 'B planet', 'Orb'], syn.crossContacts.slice(0, 24).map((c) => [esc(c.planetA), `H${c.houseInChartB}`, esc(c.contactType), esc(c.contactPartnerPlanet), `${c.orb.toFixed(1)}°`]))}</div>` : '') + `<p class="mt-3">${esc(syn.overallPacingVerdict)} ${esc(syn.dashaResonance.guidance)}</p>`, 'Pro detail · Ashtakoota & synastry')}`;
   }
 
   private partnerForm(): string {
@@ -1503,6 +1716,8 @@ class LifeRhythm {
           <div><label for="lr-p-date" class="lr-label">Date of birth</label><input id="lr-p-date" type="date" class="input-wfg" min="1900-01-01" max="${fmtISO(new Date())}" /></div>
           <div><div class="flex items-center justify-between gap-3"><label for="lr-p-time-h" class="lr-label">Time of birth</label><label class="lr-check"><input id="lr-p-unknown" type="checkbox" /><span>Not known</span></label></div><div data-lr-timepicker="lr-p-time"></div><input id="lr-p-time" type="hidden" value="12:00" /></div>
           <div class="relative"><label for="lr-p-place" class="lr-label">Place of birth</label><input id="lr-p-place" class="input-wfg" autocomplete="off" placeholder="Start typing a town or city" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="lr-p-place-list" /><div id="lr-p-place-list" class="lr-places !top-full mt-1" role="listbox" hidden></div></div>
+          <div id="lr-p-tz-note" class="lr-hint sm:col-span-2" aria-live="polite" hidden></div>
+          <fieldset class="sm:col-span-2"><legend class="lr-label">For the traditional scoring, who is the woman?</legend><div class="mt-2 flex flex-wrap gap-x-6 gap-y-2"><label class="lr-check"><input type="radio" name="lr-p-role" value="self" /><span>Me</span></label><label class="lr-check"><input type="radio" name="lr-p-role" value="partner" /><span>My partner</span></label><label class="lr-check"><input type="radio" name="lr-p-role" value="na" /><span>Not applicable</span></label></div><p class="lr-hint">The classical method scores a woman’s and a man’s chart in set roles. If that doesn’t fit, we score it both ways round and show the average.</p></fieldset>
           <p class="lr-error sm:col-span-2" role="alert" data-lr-partner-error hidden></p>
           <div class="sm:col-span-2"><button type="submit" class="btn-primary w-full sm:w-auto">Compare our rhythms</button><p class="mt-3 text-xs text-ink-500">Only add someone’s details with their permission. Stays on this device.</p></div>
         </form>
@@ -1515,9 +1730,38 @@ class LifeRhythm {
     const place = panel.querySelector<HTMLInputElement>('#lr-p-place')!;
     const unknown = panel.querySelector<HTMLInputElement>('#lr-p-unknown')!;
     const time = panel.querySelector<HTMLInputElement>('#lr-p-time')!;
-    attachPlaceSearch(place, panel.querySelector('#lr-p-place-list')!, (p) => (this.partnerPlace = p));
+    const dateInput = panel.querySelector<HTMLInputElement>('#lr-p-date')!;
+    const note = panel.querySelector<HTMLElement>('#lr-p-tz-note')!;
+    let pDst: 'earlier' | 'later' = 'earlier';
+    let pIST = false;
+    const refreshNote = () => {
+      const n = birthTimeNote({ place: this.partnerPlace ?? null, date: dateInput.value, time: unknown.checked ? '12:00' : time.value || '12:00', unknown: unknown.checked, dstChoice: pDst, useIST: pIST, dstName: 'lr-p-dst', istId: 'lr-p-ist', who: 'their' });
+      pDst = n.dstChoice;
+      pIST = n.useIST;
+      note.innerHTML = n.html;
+      note.hidden = !n.html;
+    };
+    const later = () => window.setTimeout(refreshNote, 0);
+    note.addEventListener('change', (e) => {
+      const el = e.target as HTMLInputElement;
+      if (el.name === 'lr-p-dst') pDst = el.value === 'later' ? 'later' : 'earlier';
+      if (el.id === 'lr-p-ist') pIST = el.checked;
+      refreshNote();
+    });
+    attachPlaceSearch(place, panel.querySelector('#lr-p-place-list')!, (p) => {
+      this.partnerPlace = p;
+      later();
+    });
     const picker = mountTimePicker(panel.querySelector<HTMLElement>('[data-lr-timepicker="lr-p-time"]')!, time);
-    unknown.addEventListener('change', () => picker.setDisabled(unknown.checked));
+    unknown.addEventListener('change', () => {
+      picker.setDisabled(unknown.checked);
+      later();
+    });
+    dateInput.addEventListener('change', later);
+    time.addEventListener('change', later);
+    const pickerEl = panel.querySelector<HTMLElement>('[data-lr-timepicker="lr-p-time"]');
+    pickerEl?.addEventListener('change', later);
+    pickerEl?.addEventListener('click', later);
     const commit = (p: UserBirthProfile) => {
       this.partner = p;
       this.partnerChart = this.compute(p);
@@ -1530,14 +1774,23 @@ class LifeRhythm {
       const err = panel.querySelector<HTMLElement>('[data-lr-partner-error]')!;
       const date = panel.querySelector<HTMLInputElement>('#lr-p-date')!.value;
       const t = unknown.checked ? '12:00' : time.value;
-      const msg = !date ? 'Please add their date of birth.' : !this.partnerPlace ? 'Please choose their place of birth from the list.' : '';
+      const roleVal = panel.querySelector<HTMLInputElement>('input[name="lr-p-role"]:checked')?.value as UserBirthProfile['matchRole'] | undefined;
+      const msg = !date ? 'Please add their date of birth.' : !this.partnerPlace ? 'Please choose their place of birth from the list.' : !roleVal ? 'Please choose who is the woman for the traditional scoring, or “Not applicable”.' : '';
       if (msg) {
         err.textContent = msg;
         err.hidden = false;
         return;
       }
       const pp = this.partnerPlace!;
-      commit({ name: panel.querySelector<HTMLInputElement>('#lr-p-name')!.value.trim(), birthDate: date, birthTime: t, isTimeUnknown: unknown.checked, cityName: place.value, latitude: pp.latitude, longitude: pp.longitude, timezone: offsetForLocal(pp.timezone, date, t), ianaTimezone: pp.timezone });
+      const partner: UserBirthProfile = { name: panel.querySelector<HTMLInputElement>('#lr-p-name')!.value.trim(), birthDate: date, birthTime: t, isTimeUnknown: unknown.checked, cityName: place.value, latitude: pp.latitude, longitude: pp.longitude, timezone: 0, ianaTimezone: pp.timezone, matchRole: roleVal, ...(pDst === 'later' ? { dstChoice: 'later' as const } : {}), ...(pIST ? { useIST: true } : {}) };
+      try {
+        partner.timezone = resolveBirthOffset(partner);
+      } catch {
+        err.textContent = 'We couldn’t work out the time zone for their place. Please choose it again from the list.';
+        err.hidden = false;
+        return;
+      }
+      commit(partner);
     });
   }
 
@@ -1545,26 +1798,24 @@ class LifeRhythm {
 
   private renderDecide() {
     const ask = `
-      ${intro('Ask a question', 'Thinking about a decision?', 'Ask in your own words. We look at the timing of this exact moment together with your birth chart, and suggest sensible next steps.')}
+      ${intro('Ask a question', 'Thinking about a decision?', 'Ask one clear question in your own words. A traditional method reads the sky at the exact moment and place you ask; a second, independent method checks it. You see every reason behind the answer.')}
       <div class="lr-card mt-10">
-        <form class="lr-ask" data-lr-ask novalidate>
-          <label for="lr-ask-input" class="sr-only">Your question</label>
-          <input id="lr-ask-input" class="input-wfg flex-1 !min-h-12" placeholder="e.g. Is this a good week to travel?" maxlength="200" />
-          <button type="submit" class="btn-primary !min-h-12 shrink-0">Check the timing</button>
+        <form class="grid gap-4" data-lr-ask novalidate>
+          <div class="lr-ask">
+            <label for="lr-ask-input" class="sr-only">Your question</label>
+            <input id="lr-ask-input" class="input-wfg flex-1 !min-h-12" placeholder="e.g. Should I accept the role in Berlin?" maxlength="200" />
+            <button type="submit" class="btn-primary !min-h-12 shrink-0">Ask</button>
+          </div>
+          <div class="grid gap-4 md:grid-cols-[1fr_12rem]">
+            <div><label for="lr-ask-topic" class="lr-label">It’s about</label><select id="lr-ask-topic" class="input-wfg !min-h-11"><option value="">Read it from my question</option>${PRASHNA_TOPIC_LIST.map((t) => `<option value="${t.id}">${esc(t.label)}</option>`).join('')}</select></div>
+            <div class="lr-pro"><label for="lr-ask-kp" class="lr-label">KP number (1–249, optional)</label><input id="lr-ask-kp" class="input-wfg !min-h-11" inputmode="numeric" placeholder="—" maxlength="3" /></div>
+          </div>
         </form>
         <div class="lr-chips" aria-label="Example questions">${ASK_EXAMPLES.map((q) => `<button type="button" data-q="${esc(q)}">${esc(q)}</button>`).join('')}</div>
+        <p class="mt-3 text-sm text-ink-500">Asked from ${esc(this.place4Today().name.split(',')[0])} — the place matters, so change it under Today if you are elsewhere. Traditionally you ask a question once: asking again within a day shows your first answer.</p>
         <div id="lr-ask-answer" aria-live="polite"></div>
-      </div>`;
-    const check = `
-      ${intro('Check a decision', 'Is the timing right for this?', 'A traditional technique reads the sky at the exact moment you ask. Choose what your decision is about, then ask.')}
-      <div class="lr-card mt-10">
-        <form class="grid gap-5 md:grid-cols-[1fr_16rem_auto] md:items-end" data-lr-prashna novalidate>
-          <div><label for="lr-pr-q" class="lr-label">Your decision</label><input id="lr-pr-q" class="input-wfg !min-h-12" placeholder="e.g. Should I accept the role in Berlin?" maxlength="200" /></div>
-          <div><label for="lr-pr-cat" class="lr-label">It’s about</label><select id="lr-pr-cat" class="input-wfg !min-h-12">${C.PRASHNA_CATEGORIES.map((c) => `<option value="${esc(c)}">${esc(C.PRASHNA_CATEGORY_LABEL[c])}</option>`).join('')}</select></div>
-          <button type="submit" class="btn-primary !min-h-12">Check now</button>
-        </form>
-        <div id="lr-pr-answer" aria-live="polite"></div>
-      </div>`;
+      </div>
+      <div id="lr-ask-history"></div>`;
     const panel = document.getElementById('lr-panel-decide')!;
     const a = this.subs.decide;
     const dates = `
@@ -1585,9 +1836,9 @@ class LifeRhythm {
         <p class="mt-3 text-sm text-ink-500">Times are for ${esc(this.place4Today().name.split(',')[0])} — change your location under Today.</p>
         <div id="lr-mu-out" aria-live="polite"></div>
       </div>`;
-    panel.innerHTML = subnav('Decisions', [['ask', 'Ask a question'], ['check', 'Check a decision'], ['dates', 'Find a good date']], a) + sub('ask', a, ask) + sub('check', a, check) + sub('dates', a, dates);
+    const active = a === 'dates' ? 'dates' : 'ask';
+    panel.innerHTML = subnav('Decisions', [['ask', 'Ask a question'], ['dates', 'Find a good date']], active) + sub('ask', active, ask) + sub('dates', active, dates);
     this.bindAsk(panel);
-    this.bindPrashna(panel);
     this.bindMuhurta(panel);
   }
 
@@ -1613,33 +1864,112 @@ class LifeRhythm {
     });
   }
 
+  /** Past questions, kept on this device only. */
+  private askHistory(): AskRecord[] {
+    try {
+      const raw = JSON.parse(localStorage.getItem(ASK_HISTORY_KEY) ?? '[]');
+      return Array.isArray(raw) ? raw.slice(0, 30) : [];
+    } catch {
+      return [];
+    }
+  }
+
+  private saveAskHistory(list: AskRecord[]) {
+    try {
+      localStorage.setItem(ASK_HISTORY_KEY, JSON.stringify(list.slice(0, 30)));
+    } catch {
+      /* storage full or blocked — history is optional */
+    }
+  }
+
   private bindAsk(panel: HTMLElement) {
     const form = panel.querySelector<HTMLFormElement>('[data-lr-ask]')!;
     const input = panel.querySelector<HTMLInputElement>('#lr-ask-input')!;
+    const topicSel = panel.querySelector<HTMLSelectElement>('#lr-ask-topic')!;
+    const kpInput = panel.querySelector<HTMLInputElement>('#lr-ask-kp')!;
     const out = panel.querySelector<HTMLElement>('#lr-ask-answer')!;
-    const ask = (q: string) => {
-      if (!q.trim()) return input.focus();
-      const loc = this.place4Today();
-      const r = processAstroQuestion(this.chart!, q.trim(), { latitude: loc.latitude, longitude: loc.longitude }, new Date());
-      const lvl = ASK_LEVEL[r.verdictLevel];
-      const topic = ASK_TOPIC[r.topic] ?? ASK_TOPIC['General Decision'];
-      out.innerHTML = `
-        <div class="lr-answer">
-          <p class="text-sm italic text-ink-500">“${esc(q.trim())}”</p>
-          <div class="mt-4 flex items-center gap-3"><span class="lr-signal" data-level="${r.verdictLevel}" aria-hidden="true"><i></i><i></i><i></i></span><span class="lr-label-sm">${esc(topic.label)} · ${esc(lvl.label)}</span></div>
-          <p class="lr-h2 mt-3">${esc(lvl.headline)}</p>
-          <p class="lr-sub max-w-2xl">${esc(lvl.body)}</p>
-          <div class="mt-6 grid gap-5 md:grid-cols-2">
-            <div><p class="lr-label-sm">Sensible next steps</p>${list(topic.steps)}</div>
-            <div class="grid content-start gap-4">
-              <div class="rounded-xl bg-muted-bg p-4"><p class="lr-label-sm">Good timing</p><p class="mt-1.5 text-[0.9375rem] text-ink">${esc(r.optimalWindow)}</p></div>
-              <div class="rounded-xl bg-warm-cream p-4"><p class="lr-label-sm">Avoid</p><p class="mt-1.5 text-[0.9375rem] text-ink">${esc(r.pitfallToAvoid)}</p></div>
-            </div>
-          </div>
-          <p class="mt-6 text-xs leading-relaxed text-ink-500">A reflection on timing, not a prediction or advice. You know your situation best.</p>
-          ${proBlock(kv([['Intent class', esc(r.topic)], ['Engine verdict', esc(r.verdict)], ['Alignment score', `${r.confidenceScore} / 100`], ...(r.travelGuidance ? ([['Favoured direction', esc(r.travelGuidance.bestDirection)], ['Caution direction', esc(r.travelGuidance.cautionDirection)]] as Array<[string, string]>) : [])]) + `<p class="mt-3">${esc(r.explanation)}</p>`, 'Pro detail · Horary matrix')}
+    const hist = panel.querySelector<HTMLElement>('#lr-ask-history')!;
+
+    const renderHistory = () => {
+      const list = this.askHistory();
+      if (!list.length) return (hist.innerHTML = '');
+      hist.innerHTML = `
+        <div class="lr-card mt-6">
+          <div class="flex flex-wrap items-baseline justify-between gap-3"><p class="lr-label-sm">Your recent questions</p><button type="button" class="text-xs text-ink-500 underline" data-ask-clear>Clear</button></div>
+          <ul class="mt-4 grid gap-3" role="list">${list
+            .map((h) => {
+              const lvl = ASK_LEVEL[h.level];
+              const outcome = h.outcome ? ASK_OUTCOMES.find((o) => o.id === h.outcome)?.label : undefined;
+              return `<li class="rounded-xl border border-line p-4">
+                <div class="flex flex-wrap items-center gap-3"><span class="lr-signal" data-level="${h.level}" aria-hidden="true"><i></i><i></i><i></i></span><button type="button" class="text-left font-medium text-ink hover:underline" data-ask-reopen="${esc(h.id)}">“${esc(h.q)}”</button></div>
+                <p class="mt-1.5 text-sm text-ink-500">${esc(shortDate(new Date(h.at)))} · ${esc(lvl.label)}${h.timingAt ? ` · watch around ${esc(shortDate(new Date(h.timingAt)))}` : ''}</p>
+                <div class="mt-2 flex flex-wrap items-center gap-2 text-sm"><span class="text-ink-500">${outcome ? `You noted: ${esc(outcome)}` : 'How did it turn out?'}</span>${ASK_OUTCOMES.map((o) => `<button type="button" class="lr-pill !py-0.5 !text-[0.75rem] ${h.outcome === o.id ? 'lr-tone-good' : ''}" data-ask-outcome="${esc(h.id)}" data-v="${o.id}" aria-pressed="${h.outcome === o.id}">${esc(o.label)}</button>`).join('')}</div>
+              </li>`;
+            })
+            .join('')}</ul>
+          <p class="mt-4 text-xs text-ink-500">Kept only on this device. Noting how things turned out helps you judge for yourself how useful this is.</p>
         </div>`;
     };
+
+    const show = (rec: AskRecord, note?: string) => {
+      const r = calculatePrashnaKundli({
+        question: rec.q,
+        queryTime: new Date(rec.at),
+        latitude: rec.lat,
+        longitude: rec.lon,
+        timeZone: rec.tz,
+        topic: rec.topic || undefined,
+        horaryNumber: rec.kp,
+        natal: this.chart ?? undefined,
+      });
+      out.innerHTML = prashnaAnswerHtml(r, { note, timeZone: rec.tz, place: rec.place });
+      out.querySelector<HTMLButtonElement>('[data-ask-alt]')?.addEventListener('click', (e) => {
+        const id = (e.currentTarget as HTMLButtonElement).dataset.askAlt as PrashnaTopicId;
+        topicSel.value = id;
+        const list = this.askHistory();
+        const i = list.findIndex((h) => h.id === rec.id);
+        const updated = { ...rec, topic: id };
+        if (i >= 0) { list[i] = updated; this.saveAskHistory(list); }
+        show(updated);
+        renderHistory();
+      });
+      return r;
+    };
+
+    const ask = (q: string) => {
+      const question = q.trim();
+      if (!question) return input.focus();
+      const loc = this.place4Today();
+      const kpRaw = Number(kpInput.value.trim());
+      const kp = Number.isInteger(kpRaw) && kpRaw >= 1 && kpRaw <= 249 ? kpRaw : undefined;
+      const topic = (topicSel.value || '') as PrashnaTopicId | '';
+      const list = this.askHistory();
+      // Classical rule: the first asking counts. Within a day, the same question shows its first chart.
+      const norm = (s: string) => s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+      const earlier = list.find((h) => norm(h.q) === norm(question) && Date.now() - new Date(h.at).getTime() < 86_400_000 && (h.topic || '') === topic);
+      if (earlier) {
+        show(earlier, `You asked this ${timeAgo(new Date(earlier.at))}. Traditionally a question is asked once, so this is your first answer.`);
+        return;
+      }
+      const rec: AskRecord = {
+        id: `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`,
+        q: question,
+        at: new Date().toISOString(),
+        lat: loc.latitude,
+        lon: loc.longitude,
+        tz: loc.timeZone,
+        place: loc.name.split(',')[0],
+        topic,
+        kp,
+        level: 'amber',
+      };
+      const r = show(rec);
+      rec.level = r.level;
+      rec.timingAt = r.timing.at?.toISOString();
+      this.saveAskHistory([rec, ...list]);
+      renderHistory();
+    };
+
     form.addEventListener('submit', (e) => {
       e.preventDefault();
       ask(input.value);
@@ -1650,29 +1980,32 @@ class LifeRhythm {
         ask(input.value);
       })
     );
-  }
-
-  private bindPrashna(panel: HTMLElement) {
-    const form = panel.querySelector<HTMLFormElement>('[data-lr-prashna]')!;
-    form.addEventListener('submit', (e) => {
-      e.preventDefault();
-      const q = panel.querySelector<HTMLInputElement>('#lr-pr-q')!;
-      const cat = panel.querySelector<HTMLSelectElement>('#lr-pr-cat')!.value as (typeof C.PRASHNA_CATEGORIES)[number];
-      if (!q.value.trim()) return q.focus();
-      const loc = this.place4Today();
-      const pr = calculatePrashnaKundli({ question: q.value.trim(), category: cat, queryTime: new Date(), latitude: loc.latitude, longitude: loc.longitude });
-      const v = C.PRASHNA_VERDICT[pr.verdict] ?? C.PRASHNA_VERDICT['Constructive with Patience'];
-      const harmonious = pr.tajikaAspect.yogaName.includes('Applying') || pr.tajikaAspect.yogaName.includes('Mediation');
-      panel.querySelector<HTMLElement>('#lr-pr-answer')!.innerHTML = `
-        <div class="lr-answer">
-          <div class="flex items-center gap-3"><span class="lr-signal" data-level="${v.level}" aria-hidden="true"><i></i><i></i><i></i></span><span class="lr-label-sm">${esc(C.PRASHNA_CATEGORY_LABEL[cat])}</span></div>
-          <p class="lr-h2 mt-3">${esc(v.headline)}</p>
-          <p class="lr-sub max-w-2xl">${esc(v.text)}</p>
-          <div class="lr-card-quiet mt-6"><p class="lr-label-sm">The momentum</p><p class="mt-2 text-[0.9375rem] text-charcoal">${harmonious ? 'The factors for you and for the matter are moving towards each other — things are coming together.' : 'The factors for you and for the matter are moving apart — sort out what is still unclear before you commit.'}</p></div>
-          <p class="mt-6 text-xs leading-relaxed text-ink-500">A reflection on timing, not a prediction or advice.</p>
-          ${proBlock(kv([['Prashna lagna', `${esc(pr.prashnaLagna.sign)} ${esc(pr.prashnaLagna.degree)} · ${esc(pr.prashnaLagna.lord)}`], ['Karyesh', `H${pr.karyesh.houseNumber} ${esc(pr.karyesh.sign)} · ${esc(pr.karyesh.lord)}`], ['Tajika', esc(pr.tajikaAspect.yogaName)], ['Verdict', esc(pr.verdict)]]) + `<p class="mt-3">${esc(pr.tajikaAspect.description)} ${esc(pr.guidance)}</p>`, 'Pro detail · Prashna')}
-        </div>`;
+    hist.addEventListener('click', (e) => {
+      const t = (e.target as HTMLElement).closest<HTMLElement>('[data-ask-outcome],[data-ask-reopen],[data-ask-clear]');
+      if (!t) return;
+      const list = this.askHistory();
+      if (t.dataset.askClear !== undefined) {
+        this.saveAskHistory([]);
+        return renderHistory();
+      }
+      if (t.dataset.askReopen) {
+        const h = list.find((x) => x.id === t.dataset.askReopen);
+        if (h) {
+          input.value = h.q;
+          show(h, `Your answer from ${shortDate(new Date(h.at))}, cast for the moment you asked.`);
+          out.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }
+        return;
+      }
+      const h = list.find((x) => x.id === t.dataset.askOutcome);
+      if (h) {
+        const v = t.dataset.v as AskRecord['outcome'];
+        h.outcome = h.outcome === v ? undefined : v;
+        this.saveAskHistory(list);
+        renderHistory();
+      }
     });
+    renderHistory();
   }
 
   /* ═══════════ CHART DATA (Pro) ═══════════ */
@@ -1735,6 +2068,7 @@ class LifeRhythm {
         <h3 class="lr-h2">Shadbala components</h3>
         <div class="mt-5">${table(['Graha', 'Uccha', 'Saptavarga', 'Ojha', 'Kendra', 'Drekk.', 'Nathon.', 'Paksha', 'Tribh.', 'Abda', 'Masa', 'Vara', 'Hora', 'Ayana', 'Yuddha'], Object.values(c.shadbala as Record<string, any>).map((s) => { const k = s.components ?? {}; return [esc(s.planet), ...['uccha', 'saptavargaja', 'ojhayugma', 'kendradi', 'drekkana', 'nathonnata', 'paksha', 'tribhaga', 'abda', 'masa', 'vara', 'hora', 'ayana', 'yuddha'].map((x) => String(k[x] ?? '—'))]; }))}</div>
       </section>
+      ${this.chartPointsHtml(c)}
       ${this.chartExtrasHtml(c)}
       ${c.yogas.length ? `<section class="lr-section !mt-12"><h3 class="lr-h2">Yogas detected</h3><div class="mt-5">${table(['Yoga', 'Category', 'Classical description'], c.yogas.map((y: any) => [`${esc(y.name)}${y.sanskrit && y.sanskrit !== y.name ? ` <span class="muted">${esc(y.sanskrit)}</span>` : ''}`, esc(y.category), `<span class="muted whitespace-normal">${esc(y.description)}</span>`]))}</div></section>` : ''}`;
     this.bindChartTools();
@@ -1769,6 +2103,47 @@ class LifeRhythm {
         panel.querySelector('#lr-chart-draw')!.innerHTML = this.chartFor(this.chart!);
       })
     );
+  }
+
+  /** Upagrahas, Sripati bhava chalit and Vedic aspects (computed with the chart, shown here in Pro). */
+  private chartPointsHtml(c: ComprehensiveKundliResult): string {
+    const SIGNS = ['Aries', 'Taurus', 'Gemini', 'Cancer', 'Leo', 'Virgo', 'Libra', 'Scorpio', 'Sagittarius', 'Capricorn', 'Aquarius', 'Pisces'];
+    const lon = (L: number) => `${(((L % 30) + 30) % 30).toFixed(2)}° ${SIGNS[Math.floor((((L % 360) + 360) % 360) / 30)]}`;
+    const up = (c.upagrahas ?? {}) as Record<string, { name: string; sanskrit: string; sign: string; formattedDegree: string; house: number; timing?: { lord: string; part: number; isDay: boolean; at: Date; start: Date } }>;
+    const SUN_BASED: Record<string, string> = { dhuma: 'Sun + 133°20′', vyatipata: '360° − Dhuma', parivesha: 'Vyatipata + 180°', indrachapa: '360° − Parivesha', upaketu: 'Indrachapa + 16°40′' };
+    const upRows = Object.entries(up).map(([k, u]) => [
+      `${esc(u.name)}${u.sanskrit && u.sanskrit !== u.name ? ` <span class="muted">${esc(u.sanskrit)}</span>` : ''}`,
+      esc(u.sign), esc(u.formattedDegree), String(u.house),
+      `<span class="muted">${esc(u.timing ? `Lagna at ${new Date(u.timing.at).getTime() === new Date(u.timing.start).getTime() ? 'start' : 'middle'} of ${u.timing.lord}’s ${I.ORD(u.timing.part)} ${u.timing.isDay ? 'day' : 'night'} part` : SUN_BASED[k] ?? '')}</span>`,
+    ]);
+    const bc = c.bhavaChalit as { system?: string; houses: Array<{ houseNumber: number; arambhaLongitude: number; madhyaLongitude: number; occupyingPlanets: string[] }>; shifts: Array<{ planet: string; rasiHouse: number; bhavaChalitHouse: number; hasShifted: boolean }> } | undefined;
+    const shifted = bc?.shifts.filter((x) => x.hasShifted) ?? [];
+    const asp = (c.aspects ?? []) as Array<{ aspectingPlanet: string; targetPlanet?: string; targetHouse: number; aspectType: string; isConvention?: boolean }>;
+    const byPlanet = PLANET_ORDER.map((n) => {
+      const mine = asp.filter((a) => a.aspectingPlanet === n);
+      const houses = [...new Set(mine.map((a) => a.targetHouse))];
+      const conv = mine.some((a) => a.isConvention);
+      return [n + (conv ? '*' : ''), houses.map((h) => {
+        const occ = mine.filter((a) => a.targetHouse === h && a.targetPlanet).map((a) => a.targetPlanet!);
+        return `H${h}${occ.length ? ` <span class="muted">(${esc(occ.join(', '))})</span>` : ''}`;
+      }).join(' · ')] as [string, string];
+    });
+    return `
+      <section class="lr-section !mt-12">
+        <h3 class="lr-h2">Upagrahas</h3>
+        <p class="lr-sub">Time-based points: the rising degree during a planet’s eighth of the day or night at the birthplace (Gulika at the start of Saturn’s part, Mandi at its middle). The rest are counted from the Sun.</p>
+        <div class="mt-5">${table(['Upagraha', 'Sign', 'Degree', 'House', 'Basis'], upRows)}</div>
+      </section>
+      ${bc ? `<section class="lr-section !mt-12">
+        <h3 class="lr-h2">Bhava chalit (${bc.system === 'equal' ? 'equal houses' : 'Sripati'})</h3>
+        <p class="lr-sub">Quadrants between Lagna, IC, Descendant and MC trisected; sandhis midway between madhyas.${shifted.length ? ` Shifted: ${esc(shifted.map((x) => `${x.planet} H${x.rasiHouse}→${x.bhavaChalitHouse}`).join(', '))}.` : ' No planet changes house.'}</p>
+        <div class="mt-5">${table(['Bhava', 'Begins (sandhi)', 'Madhya', 'Planets'], bc.houses.map((h) => [`${h.houseNumber}`, lon(h.arambhaLongitude), `<strong class="font-medium">${lon(h.madhyaLongitude)}</strong>`, esc(h.occupyingPlanets.join(', ') || '—')]))}</div>
+      </section>` : ''}
+      ${asp.length ? `<section class="lr-section !mt-12">
+        <h3 class="lr-h2">Vedic aspects</h3>
+        <p class="lr-sub">Whole-sign graha drishti: every graha the 7th; Mars 4th/8th, Jupiter 5th/9th, Saturn 3rd/10th. Planets aspected in brackets. * Rahu/Ketu 5th/9th is a later convention, not Parashara.</p>
+        <div class="mt-5">${kv(byPlanet)}</div>
+      </section>` : ''}`;
   }
 
   private chartExtrasHtml(c: ComprehensiveKundliResult): string {

@@ -2,22 +2,22 @@
   {
     "kind": "today",
     "slot": "morning",
-    "name": "Steady Morning Rise",
-    "description": "Today is an even, steady day. Your mornings get a brighter, firmer lift. Over 15 minutes it wakes slowly, rises to your home tone, lifts and settles, between 7.22 and 14.3 Hz, then holds 11.8 Hz until you change it.",
-    "intent": "focus",
-    "recipeId": "quiet-momentum",
+    "name": "Soft Morning Rise",
+    "description": "Today asks for a gentler pace. Your mornings get a brighter, firmer lift. Over 14 minutes it wakes slowly, rises to your home tone, lifts and settles, between 7.25 and 14.4 Hz, then holds 12.1 Hz until you change it.",
+    "intent": "balance",
+    "recipeId": "even-keel",
     "validFrom": "2026-11-27",
     "validTo": "2026-11-27",
     "composition": {
       "schema": "wellness-waves/arc@1",
       "slot": "morning",
-      "intent": "focus",
-      "recipeId": "quiet-momentum",
+      "intent": "balance",
+      "recipeId": "even-keel",
       "movements": [
         {
           "id": "morning.wake",
-          "fromHz": 7.22,
-          "toHz": 7.22,
+          "fromHz": 7.25,
+          "toHz": 7.25,
           "seconds": 150,
           "depth": 0.27,
           "shape": "sine",
@@ -31,12 +31,12 @@
           },
           "voices": [
             {
-              "source": "Venus",
-              "weight": 1.26
-            },
-            {
               "source": "Moon",
               "weight": 1.21
+            },
+            {
+              "source": "Venus",
+              "weight": 1.04
             },
             {
               "source": "Moon today",
@@ -53,8 +53,8 @@
         },
         {
           "id": "morning.rise",
-          "fromHz": 7.22,
-          "toHz": 11.06,
+          "fromHz": 7.25,
+          "toHz": 11.12,
           "seconds": 240,
           "depth": 0.27,
           "shape": "sine",
@@ -64,12 +64,12 @@
           },
           "voices": [
             {
-              "source": "Venus",
-              "weight": 2.7
-            },
-            {
               "source": "Moon",
               "weight": 2.42
+            },
+            {
+              "source": "Venus",
+              "weight": 2.24
             },
             {
               "source": "Sun",
@@ -92,12 +92,12 @@
               "weight": 0.93
             },
             {
-              "source": "Mercury",
-              "weight": 0.77
+              "source": "Mars",
+              "weight": 0.93
             },
             {
-              "source": "Mars",
-              "weight": 0.6
+              "source": "Mercury",
+              "weight": 0.77
             }
           ],
           "rules": [
@@ -106,9 +106,9 @@
         },
         {
           "id": "morning.lift",
-          "fromHz": 11.06,
-          "toHz": 14.34,
-          "seconds": 300,
+          "fromHz": 11.12,
+          "toHz": 14.37,
+          "seconds": 270,
           "depth": 0.24,
           "shape": "firm",
           "jitter": {
@@ -118,7 +118,7 @@
           "voices": [
             {
               "source": "Venus",
-              "weight": 2.52
+              "weight": 2.09
             },
             {
               "source": "Sun",
@@ -136,8 +136,8 @@
         },
         {
           "id": "morning.settle",
-          "fromHz": 14.34,
-          "toHz": 11.76,
+          "fromHz": 14.37,
+          "toHz": 12.07,
           "seconds": 180,
           "depth": 0.24,
           "shape": "sine",
@@ -147,8 +147,12 @@
           },
           "voices": [
             {
+              "source": "Sun",
+              "weight": 1.58
+            },
+            {
               "source": "Venus",
-              "weight": 2.7
+              "weight": 0.75
             }
           ],
           "rules": [
@@ -158,7 +162,7 @@
       ],
       "holdLast": true,
       "seed": "1985-02-03Tnoon@51.5074,-0.1278|arc|2026-11-27|morning",
-      "totalSeconds": 870,
+      "totalSeconds": 840,
       "versions": {
         "composer": "2.0.0",
         "rulebook": "2.1.0",
@@ -200,11 +204,6 @@
         "movements": []
       },
       {
-        "ruleId": "low.mars",
-        "layer": "arc",
-        "movements": []
-      },
-      {
         "ruleId": "strong.top",
         "layer": "arc",
         "movements": [
@@ -212,33 +211,33 @@
         ]
       },
       {
-        "ruleId": "tempo.steady",
+        "ruleId": "tempo.soften",
         "layer": "arc",
         "movements": []
       }
     ],
-    "contentHash": "63f6474f644c7ae4683c2d4623438582",
+    "contentHash": "8089e9cc483f79c94332bbac0df9c4ec",
     "genKey": "fixture-sam:1:today:morning:2026-11-27:arc-2.1.0"
   },
   {
     "kind": "today",
     "slot": "midday",
-    "name": "Steady Midday Current",
-    "description": "Today is an even, steady day. Short, bright bursts are woven into the focus part. Over 21 minutes it resets, focuses, drives, pauses and returns, between 9.15 and 18.8 Hz, then holds 13.6 Hz until you change it.",
-    "intent": "focus",
-    "recipeId": "quiet-momentum",
+    "name": "Soft Midday Current",
+    "description": "Today asks for a gentler pace. Short, bright bursts are woven into the focus part. Over 15 minutes it resets, focuses, pauses and returns, between 9.16 and 14.6 Hz, then holds 13.6 Hz until you change it.",
+    "intent": "balance",
+    "recipeId": "even-keel",
     "validFrom": "2026-11-27",
     "validTo": "2026-11-27",
     "composition": {
       "schema": "wellness-waves/arc@1",
       "slot": "midday",
-      "intent": "focus",
-      "recipeId": "quiet-momentum",
+      "intent": "balance",
+      "recipeId": "even-keel",
       "movements": [
         {
           "id": "midday.reset",
-          "fromHz": 11.87,
-          "toHz": 11.06,
+          "fromHz": 11.89,
+          "toHz": 11.12,
           "seconds": 180,
           "depth": 0.24,
           "shape": "sine",
@@ -253,7 +252,7 @@
           "voices": [
             {
               "source": "Venus",
-              "weight": 1.8
+              "weight": 1.49
             },
             {
               "source": "Moon today",
@@ -267,9 +266,9 @@
         },
         {
           "id": "midday.focus",
-          "fromHz": 11.06,
-          "toHz": 14.57,
-          "seconds": 360,
+          "fromHz": 11.12,
+          "toHz": 14.62,
+          "seconds": 320,
           "depth": 0.24,
           "shape": "sine",
           "jitter": {
@@ -288,7 +287,7 @@
             },
             {
               "source": "Venus",
-              "weight": 0.9
+              "weight": 0.75
             },
             {
               "source": "Jupiter",
@@ -305,38 +304,9 @@
           ]
         },
         {
-          "id": "midday.drive",
-          "fromHz": 14.57,
-          "toHz": 18.79,
-          "seconds": 300,
-          "depth": 0.24,
-          "shape": "firm",
-          "jitter": {
-            "pct": 0.1,
-            "every": 2
-          },
-          "voices": [
-            {
-              "source": "Sun",
-              "weight": 1.26
-            },
-            {
-              "source": "Mars",
-              "weight": 0.6
-            },
-            {
-              "source": "Mercury",
-              "weight": 0.39
-            }
-          ],
-          "rules": [
-            "base.period"
-          ]
-        },
-        {
           "id": "midday.pause",
-          "fromHz": 9.15,
-          "toHz": 9.15,
+          "fromHz": 9.16,
+          "toHz": 9.16,
           "seconds": 180,
           "depth": 0.24,
           "shape": "sine",
@@ -351,15 +321,15 @@
           "voices": [
             {
               "source": "Venus",
-              "weight": 1.8
+              "weight": 1.49
+            },
+            {
+              "source": "Mercury",
+              "weight": 0.62
             },
             {
               "source": "Moon today",
               "weight": 0.6
-            },
-            {
-              "source": "Mars",
-              "weight": 0.48
             }
           ],
           "rules": [
@@ -368,8 +338,8 @@
         },
         {
           "id": "midday.return",
-          "fromHz": 9.15,
-          "toHz": 13.56,
+          "fromHz": 9.16,
+          "toHz": 13.6,
           "seconds": 240,
           "depth": 0.24,
           "shape": "sine",
@@ -380,7 +350,7 @@
           "voices": [
             {
               "source": "Venus",
-              "weight": 1.26
+              "weight": 1.04
             },
             {
               "source": "Mercury",
@@ -402,7 +372,7 @@
       ],
       "holdLast": true,
       "seed": "1985-02-03Tnoon@51.5074,-0.1278|arc|2026-11-27|midday",
-      "totalSeconds": 1260,
+      "totalSeconds": 920,
       "versions": {
         "composer": "2.0.0",
         "rulebook": "2.1.0",
@@ -428,8 +398,7 @@
         "ruleId": "base.period",
         "layer": "arc",
         "movements": [
-          "midday.focus",
-          "midday.drive"
+          "midday.focus"
         ]
       },
       {
@@ -459,33 +428,33 @@
         ]
       },
       {
-        "ruleId": "tempo.steady",
+        "ruleId": "tempo.soften",
         "layer": "arc",
         "movements": []
       }
     ],
-    "contentHash": "3d6f03300e1aeb7f0475ae11251fb865",
+    "contentHash": "55a9c89cc5b88dd2e07d42a08b0b69a1",
     "genKey": "fixture-sam:1:today:midday:2026-11-27:arc-2.1.0"
   },
   {
     "kind": "today",
     "slot": "evening",
-    "name": "Soft Evening Descent",
-    "description": "Today asks for a gentler pace. Over 27 minutes it unwinds, grounds, releases, drifts and goes deep, between 1.15 and 11.1 Hz, then holds 1.15 Hz until you change it.",
-    "intent": "meditate",
-    "recipeId": "open-space",
+    "name": "Quiet Evening Descent",
+    "description": "Today asks for a slower start and plenty of pauses. Over 27 minutes it unwinds, grounds, releases, drifts and goes deep, between 1.15 and 11.1 Hz, then holds 1.15 Hz until you change it.",
+    "intent": "sleep",
+    "recipeId": "night-current",
     "validFrom": "2026-11-27",
     "validTo": "2026-11-27",
     "composition": {
       "schema": "wellness-waves/arc@1",
       "slot": "evening",
-      "intent": "meditate",
-      "recipeId": "open-space",
+      "intent": "sleep",
+      "recipeId": "night-current",
       "movements": [
         {
           "id": "evening.unwind",
-          "fromHz": 11.06,
-          "toHz": 9.07,
+          "fromHz": 11.12,
+          "toHz": 9.08,
           "seconds": 240,
           "depth": 0.24,
           "shape": "sine",
@@ -495,16 +464,16 @@
           },
           "voices": [
             {
-              "source": "Venus",
-              "weight": 2.7
-            },
-            {
               "source": "Moon",
               "weight": 2.42
             },
             {
               "source": "Venus",
-              "weight": 1.8
+              "weight": 2.24
+            },
+            {
+              "source": "Venus",
+              "weight": 1.49
             },
             {
               "source": "Mercury",
@@ -518,8 +487,8 @@
         },
         {
           "id": "evening.ground",
-          "fromHz": 9.07,
-          "toHz": 7.74,
+          "fromHz": 9.08,
+          "toHz": 7.76,
           "seconds": 280,
           "depth": 0.27,
           "shape": "sine",
@@ -538,14 +507,14 @@
             },
             {
               "source": "Venus",
-              "weight": 1.08
+              "weight": 0.89
             }
           ],
           "rules": []
         },
         {
           "id": "evening.release",
-          "fromHz": 7.74,
+          "fromHz": 7.76,
           "toHz": 5.94,
           "seconds": 350,
           "depth": 0.27,
@@ -693,19 +662,19 @@
         "movements": []
       },
       {
-        "ruleId": "tempo.soften",
+        "ruleId": "tempo.rest",
         "layer": "arc",
         "movements": []
       }
     ],
-    "contentHash": "997fbd0df89d99e8506af0b869a7183c",
+    "contentHash": "4190f1be5af830b10f5fd4c7f371c132",
     "genKey": "fixture-sam:1:today:evening:2026-11-27:arc-2.1.0"
   },
   {
     "kind": "chapter",
     "slot": null,
     "name": "This Chapter: Quick Mind",
-    "description": "This stretch of time has good backing, so this builds on it. Made for the stretch of time you are in now, until February 2029. Over 22 minutes it arrives at your home tone, moves in, stays with it, deepens and comes back to centre, between 11.1 and 14.9 Hz, then holds 12.8 Hz until you change it.",
+    "description": "This stretch of time has good backing, so this builds on it. Made for the stretch of time you are in now, until February 2029. Over 22 minutes it arrives at your home tone, moves in, stays with it, deepens and comes back to centre, between 11.1 and 14.9 Hz, then holds 12.9 Hz until you change it.",
     "intent": "focus",
     "recipeId": "quiet-momentum",
     "validFrom": "2026-11-27",
@@ -719,8 +688,8 @@
       "movements": [
         {
           "id": "theme.arrive",
-          "fromHz": 11.06,
-          "toHz": 11.06,
+          "fromHz": 11.12,
+          "toHz": 11.12,
           "seconds": 180,
           "depth": 0.24,
           "shape": "sine",
@@ -734,12 +703,12 @@
           },
           "voices": [
             {
-              "source": "Venus",
-              "weight": 2.7
-            },
-            {
               "source": "Moon",
               "weight": 2.42
+            },
+            {
+              "source": "Venus",
+              "weight": 2.24
             },
             {
               "source": "Sun",
@@ -762,12 +731,12 @@
               "weight": 0.93
             },
             {
-              "source": "Mercury",
-              "weight": 0.77
+              "source": "Mars",
+              "weight": 0.93
             },
             {
-              "source": "Mars",
-              "weight": 0.6
+              "source": "Mercury",
+              "weight": 0.77
             }
           ],
           "rules": [
@@ -776,7 +745,7 @@
         },
         {
           "id": "theme.approach",
-          "fromHz": 11.06,
+          "fromHz": 11.12,
           "toHz": 14.79,
           "seconds": 240,
           "depth": 0.24,
@@ -852,7 +821,7 @@
         {
           "id": "theme.integrate",
           "fromHz": 14.92,
-          "toHz": 12.85,
+          "toHz": 12.88,
           "seconds": 240,
           "depth": 0.24,
           "shape": "sine",
@@ -866,12 +835,12 @@
               "weight": 1.8
             },
             {
-              "source": "Venus",
-              "weight": 2.7
-            },
-            {
               "source": "Moon",
               "weight": 2.42
+            },
+            {
+              "source": "Venus",
+              "weight": 2.24
             }
           ],
           "rules": [
@@ -912,29 +881,29 @@
         ]
       }
     ],
-    "contentHash": "59a1e2d0aa93a46c4b03851e8d36c4d8",
+    "contentHash": "a8db32c66653d5a7aec54a5ff88ef82e",
     "genKey": "fixture-sam:1:chapter:Mercury-Rahu-2029-02-15:arc-2.1.0"
   },
   {
     "kind": "strength",
     "slot": null,
-    "name": "Your Strength: Easy Grace",
-    "description": "Ease and enjoyment come naturally to you, so this leans into a soft, warm calm. Over 22 minutes it arrives at your home tone, moves in, stays with it, deepens and comes back to centre, between 9.34 and 11.1 Hz, then holds 10.3 Hz until you change it.",
-    "intent": "relax",
-    "recipeId": "soft-landing",
+    "name": "Your Strength: Steady Fire",
+    "description": "Steady energy and a clear sense of direction come naturally to you, so this builds on that. Over 22 minutes it arrives at your home tone, moves in, stays with it, deepens and comes back to centre, between 11.1 and 14.8 Hz, then holds 12.8 Hz until you change it.",
+    "intent": "energy",
+    "recipeId": "first-light",
     "validFrom": "2026-11-27",
     "validTo": null,
     "composition": {
       "schema": "wellness-waves/arc@1",
       "slot": null,
-      "theme": "strength:Venus",
-      "intent": "relax",
-      "recipeId": "soft-landing",
+      "theme": "strength:Sun",
+      "intent": "energy",
+      "recipeId": "first-light",
       "movements": [
         {
           "id": "theme.arrive",
-          "fromHz": 11.06,
-          "toHz": 11.06,
+          "fromHz": 11.12,
+          "toHz": 11.12,
           "seconds": 180,
           "depth": 0.24,
           "shape": "sine",
@@ -948,12 +917,12 @@
           },
           "voices": [
             {
-              "source": "Venus",
-              "weight": 2.7
-            },
-            {
               "source": "Moon",
               "weight": 2.42
+            },
+            {
+              "source": "Venus",
+              "weight": 2.24
             },
             {
               "source": "Sun",
@@ -976,12 +945,12 @@
               "weight": 0.93
             },
             {
-              "source": "Mercury",
-              "weight": 0.77
+              "source": "Mars",
+              "weight": 0.93
             },
             {
-              "source": "Mars",
-              "weight": 0.6
+              "source": "Mercury",
+              "weight": 0.77
             }
           ],
           "rules": [
@@ -990,23 +959,23 @@
         },
         {
           "id": "theme.approach",
-          "fromHz": 11.06,
-          "toHz": 9.34,
+          "fromHz": 11.12,
+          "toHz": 14.56,
           "seconds": 240,
           "depth": 0.24,
-          "shape": "sine",
+          "shape": "firm",
           "jitter": {
-            "pct": 0.06,
-            "every": 3
-          },
-          "breath": {
-            "hz": 0.1,
-            "depth": 0.1
+            "pct": 0.09,
+            "every": 2.5
           },
           "voices": [
             {
+              "source": "Sun",
+              "weight": 2.37
+            },
+            {
               "source": "Venus",
-              "weight": 3.42
+              "weight": 0.6
             }
           ],
           "rules": [
@@ -1015,23 +984,23 @@
         },
         {
           "id": "theme.hold",
-          "fromHz": 9.34,
-          "toHz": 9.34,
+          "fromHz": 14.56,
+          "toHz": 14.56,
           "seconds": 360,
           "depth": 0.24,
-          "shape": "sine",
+          "shape": "firm",
           "jitter": {
-            "pct": 0.06,
-            "every": 3
-          },
-          "breath": {
-            "hz": 0.1,
-            "depth": 0.1
+            "pct": 0.09,
+            "every": 2.5
           },
           "voices": [
             {
+              "source": "Sun",
+              "weight": 2.37
+            },
+            {
               "source": "Venus",
-              "weight": 3.42
+              "weight": 0.6
             }
           ],
           "rules": [
@@ -1040,23 +1009,19 @@
         },
         {
           "id": "theme.deepen",
-          "fromHz": 9.34,
-          "toHz": 9.69,
+          "fromHz": 14.56,
+          "toHz": 14.84,
           "seconds": 300,
           "depth": 0.24,
-          "shape": "sine",
+          "shape": "firm",
           "jitter": {
-            "pct": 0.06,
-            "every": 3
-          },
-          "breath": {
-            "hz": 0.1,
-            "depth": 0.1
+            "pct": 0.09,
+            "every": 2.5
           },
           "voices": [
             {
-              "source": "Venus",
-              "weight": 2.88
+              "source": "Sun",
+              "weight": 2.53
             }
           ],
           "rules": [
@@ -1065,8 +1030,8 @@
         },
         {
           "id": "theme.integrate",
-          "fromHz": 9.69,
-          "toHz": 10.35,
+          "fromHz": 14.84,
+          "toHz": 12.85,
           "seconds": 240,
           "depth": 0.24,
           "shape": "sine",
@@ -1074,22 +1039,18 @@
             "pct": 0.05,
             "every": 3
           },
-          "breath": {
-            "hz": 0.1,
-            "depth": 0.1
-          },
           "voices": [
             {
-              "source": "Venus",
-              "weight": 2.88
-            },
-            {
-              "source": "Venus",
-              "weight": 2.7
+              "source": "Sun",
+              "weight": 2.53
             },
             {
               "source": "Moon",
               "weight": 2.42
+            },
+            {
+              "source": "Venus",
+              "weight": 2.24
             }
           ],
           "rules": [
@@ -1125,29 +1086,29 @@
         ]
       }
     ],
-    "contentHash": "582955fa1664fe8160d41356be9880c7",
+    "contentHash": "590ccc5c18bd1412543e39f9ef0dac42",
     "genKey": "fixture-sam:1:strength:0:arc-2.1.0"
   },
   {
     "kind": "strength",
     "slot": null,
-    "name": "Your Strength: Steady Fire",
-    "description": "Steady energy and a clear sense of direction come naturally to you, so this builds on that. Over 22 minutes it arrives at your home tone, moves in, stays with it, deepens and comes back to centre, between 11.1 and 14.7 Hz, then holds 12.8 Hz until you change it.",
-    "intent": "energy",
-    "recipeId": "first-light",
+    "name": "Your Strength: Easy Grace",
+    "description": "Ease and enjoyment come naturally to you, so this leans into a soft, warm calm. Over 22 minutes it arrives at your home tone, moves in, stays with it, deepens and comes back to centre, between 9.34 and 11.1 Hz, then holds 10.4 Hz until you change it.",
+    "intent": "relax",
+    "recipeId": "soft-landing",
     "validFrom": "2026-11-27",
     "validTo": null,
     "composition": {
       "schema": "wellness-waves/arc@1",
       "slot": null,
-      "theme": "strength:Sun",
-      "intent": "energy",
-      "recipeId": "first-light",
+      "theme": "strength:Venus",
+      "intent": "relax",
+      "recipeId": "soft-landing",
       "movements": [
         {
           "id": "theme.arrive",
-          "fromHz": 11.06,
-          "toHz": 11.06,
+          "fromHz": 11.12,
+          "toHz": 11.12,
           "seconds": 180,
           "depth": 0.24,
           "shape": "sine",
@@ -1161,12 +1122,12 @@
           },
           "voices": [
             {
-              "source": "Venus",
-              "weight": 2.7
-            },
-            {
               "source": "Moon",
               "weight": 2.42
+            },
+            {
+              "source": "Venus",
+              "weight": 2.24
             },
             {
               "source": "Sun",
@@ -1189,12 +1150,12 @@
               "weight": 0.93
             },
             {
-              "source": "Mercury",
-              "weight": 0.77
+              "source": "Mars",
+              "weight": 0.93
             },
             {
-              "source": "Mars",
-              "weight": 0.6
+              "source": "Mercury",
+              "weight": 0.77
             }
           ],
           "rules": [
@@ -1203,23 +1164,23 @@
         },
         {
           "id": "theme.approach",
-          "fromHz": 11.06,
-          "toHz": 14.54,
+          "fromHz": 11.12,
+          "toHz": 9.34,
           "seconds": 240,
           "depth": 0.24,
-          "shape": "firm",
+          "shape": "sine",
           "jitter": {
-            "pct": 0.09,
-            "every": 2.5
+            "pct": 0.06,
+            "every": 3
+          },
+          "breath": {
+            "hz": 0.1,
+            "depth": 0.1
           },
           "voices": [
             {
-              "source": "Sun",
-              "weight": 2.37
-            },
-            {
               "source": "Venus",
-              "weight": 0.72
+              "weight": 2.83
             }
           ],
           "rules": [
@@ -1228,23 +1189,23 @@
         },
         {
           "id": "theme.hold",
-          "fromHz": 14.54,
-          "toHz": 14.54,
+          "fromHz": 9.34,
+          "toHz": 9.34,
           "seconds": 360,
           "depth": 0.24,
-          "shape": "firm",
+          "shape": "sine",
           "jitter": {
-            "pct": 0.09,
-            "every": 2.5
+            "pct": 0.06,
+            "every": 3
+          },
+          "breath": {
+            "hz": 0.1,
+            "depth": 0.1
           },
           "voices": [
             {
-              "source": "Sun",
-              "weight": 2.37
-            },
-            {
               "source": "Venus",
-              "weight": 0.72
+              "weight": 2.83
             }
           ],
           "rules": [
@@ -1253,23 +1214,27 @@
         },
         {
           "id": "theme.deepen",
-          "fromHz": 14.54,
-          "toHz": 14.73,
+          "fromHz": 9.34,
+          "toHz": 9.76,
           "seconds": 300,
           "depth": 0.24,
-          "shape": "firm",
+          "shape": "sine",
           "jitter": {
-            "pct": 0.09,
-            "every": 2.5
+            "pct": 0.06,
+            "every": 3
+          },
+          "breath": {
+            "hz": 0.1,
+            "depth": 0.1
           },
           "voices": [
             {
-              "source": "Sun",
-              "weight": 1.58
+              "source": "Venus",
+              "weight": 1.49
             },
             {
-              "source": "Venus",
-              "weight": 1.08
+              "source": "Sun",
+              "weight": 0.95
             }
           ],
           "rules": [
@@ -1278,8 +1243,8 @@
         },
         {
           "id": "theme.integrate",
-          "fromHz": 14.73,
-          "toHz": 12.76,
+          "fromHz": 9.76,
+          "toHz": 10.42,
           "seconds": 240,
           "depth": 0.24,
           "shape": "sine",
@@ -1287,18 +1252,22 @@
             "pct": 0.05,
             "every": 3
           },
+          "breath": {
+            "hz": 0.1,
+            "depth": 0.1
+          },
           "voices": [
             {
-              "source": "Sun",
-              "weight": 1.58
-            },
-            {
               "source": "Venus",
-              "weight": 2.7
+              "weight": 1.49
             },
             {
               "source": "Moon",
               "weight": 2.42
+            },
+            {
+              "source": "Venus",
+              "weight": 2.24
             }
           ],
           "rules": [
@@ -1334,233 +1303,8 @@
         ]
       }
     ],
-    "contentHash": "b18cd09fa875da3fcdcba7c2e4cd47e8",
+    "contentHash": "12d2720f37592f3fe79b87fa64bac14e",
     "genKey": "fixture-sam:1:strength:1:arc-2.1.0"
-  },
-  {
-    "kind": "challenge",
-    "slot": null,
-    "name": "Gentle Support: Gentle Start",
-    "description": "Getting going can take more effort for you, so this builds up slowly from a calm start. Over 22 minutes it arrives at your home tone, moves in, stays with it, deepens and comes back to centre, between 10 and 11.1 Hz, then holds 10.5 Hz until you change it.",
-    "intent": "balance",
-    "recipeId": "even-keel",
-    "validFrom": "2026-11-27",
-    "validTo": null,
-    "composition": {
-      "schema": "wellness-waves/arc@1",
-      "slot": null,
-      "theme": "support:Mars",
-      "intent": "balance",
-      "recipeId": "even-keel",
-      "movements": [
-        {
-          "id": "theme.arrive",
-          "fromHz": 11.06,
-          "toHz": 11.06,
-          "seconds": 180,
-          "depth": 0.24,
-          "shape": "sine",
-          "jitter": {
-            "pct": 0.05,
-            "every": 3
-          },
-          "breath": {
-            "hz": 0.1,
-            "depth": 0.1
-          },
-          "voices": [
-            {
-              "source": "Venus",
-              "weight": 2.7
-            },
-            {
-              "source": "Moon",
-              "weight": 2.42
-            },
-            {
-              "source": "Sun",
-              "weight": 1.58
-            },
-            {
-              "source": "Ketu",
-              "weight": 1.4
-            },
-            {
-              "source": "Rahu",
-              "weight": 1.2
-            },
-            {
-              "source": "Saturn",
-              "weight": 1.13
-            },
-            {
-              "source": "Jupiter",
-              "weight": 0.93
-            },
-            {
-              "source": "Mercury",
-              "weight": 0.77
-            },
-            {
-              "source": "Mars",
-              "weight": 0.6
-            }
-          ],
-          "rules": [
-            "base.home"
-          ]
-        },
-        {
-          "id": "theme.approach",
-          "fromHz": 11.06,
-          "toHz": 10.15,
-          "seconds": 240,
-          "depth": 0.24,
-          "shape": "sine",
-          "jitter": {
-            "pct": 0.05,
-            "every": 3.5
-          },
-          "breath": {
-            "hz": 0.1,
-            "depth": 0.12
-          },
-          "voices": [
-            {
-              "source": "Mars",
-              "weight": 0.9
-            },
-            {
-              "source": "Moon",
-              "weight": 0.48
-            }
-          ],
-          "rules": [
-            "set.support.planet"
-          ]
-        },
-        {
-          "id": "theme.hold",
-          "fromHz": 10.15,
-          "toHz": 10.15,
-          "seconds": 360,
-          "depth": 0.24,
-          "shape": "sine",
-          "jitter": {
-            "pct": 0.05,
-            "every": 3.5
-          },
-          "breath": {
-            "hz": 0.1,
-            "depth": 0.12
-          },
-          "voices": [
-            {
-              "source": "Mars",
-              "weight": 0.9
-            },
-            {
-              "source": "Moon",
-              "weight": 0.48
-            }
-          ],
-          "rules": [
-            "set.support.planet"
-          ]
-        },
-        {
-          "id": "theme.deepen",
-          "fromHz": 10.15,
-          "toHz": 10.03,
-          "seconds": 300,
-          "depth": 0.24,
-          "shape": "sine",
-          "jitter": {
-            "pct": 0.05,
-            "every": 3.5
-          },
-          "breath": {
-            "hz": 0.1,
-            "depth": 0.12
-          },
-          "voices": [
-            {
-              "source": "Moon",
-              "weight": 0.73
-            },
-            {
-              "source": "Mars",
-              "weight": 0.6
-            }
-          ],
-          "rules": [
-            "set.support.planet"
-          ]
-        },
-        {
-          "id": "theme.integrate",
-          "fromHz": 10.03,
-          "toHz": 10.53,
-          "seconds": 240,
-          "depth": 0.24,
-          "shape": "sine",
-          "jitter": {
-            "pct": 0.05,
-            "every": 3
-          },
-          "breath": {
-            "hz": 0.1,
-            "depth": 0.12
-          },
-          "voices": [
-            {
-              "source": "Moon",
-              "weight": 0.73
-            },
-            {
-              "source": "Venus",
-              "weight": 2.7
-            },
-            {
-              "source": "Moon",
-              "weight": 2.42
-            }
-          ],
-          "rules": [
-            "base.home"
-          ]
-        }
-      ],
-      "holdLast": true,
-      "seed": "1985-02-03Tnoon@51.5074,-0.1278|arc|challenge|0",
-      "totalSeconds": 1320,
-      "versions": {
-        "composer": "2.0.0",
-        "rulebook": "2.1.0",
-        "library": "1.0.0"
-      }
-    },
-    "reasons": [
-      {
-        "ruleId": "base.home",
-        "layer": "arc",
-        "movements": [
-          "theme.arrive",
-          "theme.integrate"
-        ]
-      },
-      {
-        "ruleId": "set.support.planet",
-        "layer": "arc",
-        "movements": [
-          "theme.approach",
-          "theme.hold",
-          "theme.deepen"
-        ]
-      }
-    ],
-    "contentHash": "e965d698f962d70c03ab926ed8655e88",
-    "genKey": "fixture-sam:1:challenge:0:arc-2.1.0"
   },
   {
     "kind": "challenge",
@@ -1580,8 +1324,8 @@
       "movements": [
         {
           "id": "theme.arrive",
-          "fromHz": 11.06,
-          "toHz": 11.06,
+          "fromHz": 11.12,
+          "toHz": 11.12,
           "seconds": 180,
           "depth": 0.24,
           "shape": "sine",
@@ -1595,12 +1339,12 @@
           },
           "voices": [
             {
-              "source": "Venus",
-              "weight": 2.7
-            },
-            {
               "source": "Moon",
               "weight": 2.42
+            },
+            {
+              "source": "Venus",
+              "weight": 2.24
             },
             {
               "source": "Sun",
@@ -1623,12 +1367,12 @@
               "weight": 0.93
             },
             {
-              "source": "Mercury",
-              "weight": 0.77
+              "source": "Mars",
+              "weight": 0.93
             },
             {
-              "source": "Mars",
-              "weight": 0.6
+              "source": "Mercury",
+              "weight": 0.77
             }
           ],
           "rules": [
@@ -1637,7 +1381,7 @@
         },
         {
           "id": "theme.approach",
-          "fromHz": 11.06,
+          "fromHz": 11.12,
           "toHz": 13.84,
           "seconds": 240,
           "depth": 0.24,
@@ -1734,7 +1478,7 @@
         {
           "id": "theme.integrate",
           "fromHz": 12.93,
-          "toHz": 11.96,
+          "toHz": 11.99,
           "seconds": 240,
           "depth": 0.24,
           "shape": "sine",
@@ -1752,12 +1496,237 @@
               "weight": 0.77
             },
             {
+              "source": "Moon",
+              "weight": 2.42
+            },
+            {
               "source": "Venus",
-              "weight": 2.7
+              "weight": 2.24
+            }
+          ],
+          "rules": [
+            "base.home"
+          ]
+        }
+      ],
+      "holdLast": true,
+      "seed": "1985-02-03Tnoon@51.5074,-0.1278|arc|challenge|0",
+      "totalSeconds": 1320,
+      "versions": {
+        "composer": "2.0.0",
+        "rulebook": "2.1.0",
+        "library": "1.0.0"
+      }
+    },
+    "reasons": [
+      {
+        "ruleId": "base.home",
+        "layer": "arc",
+        "movements": [
+          "theme.arrive",
+          "theme.integrate"
+        ]
+      },
+      {
+        "ruleId": "set.support.planet",
+        "layer": "arc",
+        "movements": [
+          "theme.approach",
+          "theme.hold",
+          "theme.deepen"
+        ]
+      }
+    ],
+    "contentHash": "859d64308feb92d9354d9b3e23093173",
+    "genKey": "fixture-sam:1:challenge:0:arc-2.1.0"
+  },
+  {
+    "kind": "challenge",
+    "slot": null,
+    "name": "Gentle Support: Open Outlook",
+    "description": "Optimism gets less built-in backing in your chart, so this keeps the music open and unhurried. Over 22 minutes it arrives at your home tone, moves in, stays with it, deepens and comes back to centre, between 8.14 and 11.1 Hz, then holds 9.51 Hz until you change it.",
+    "intent": "relax",
+    "recipeId": "soft-landing",
+    "validFrom": "2026-11-27",
+    "validTo": null,
+    "composition": {
+      "schema": "wellness-waves/arc@1",
+      "slot": null,
+      "theme": "support:Jupiter",
+      "intent": "relax",
+      "recipeId": "soft-landing",
+      "movements": [
+        {
+          "id": "theme.arrive",
+          "fromHz": 11.12,
+          "toHz": 11.12,
+          "seconds": 180,
+          "depth": 0.24,
+          "shape": "sine",
+          "jitter": {
+            "pct": 0.05,
+            "every": 3
+          },
+          "breath": {
+            "hz": 0.1,
+            "depth": 0.1
+          },
+          "voices": [
+            {
+              "source": "Moon",
+              "weight": 2.42
+            },
+            {
+              "source": "Venus",
+              "weight": 2.24
+            },
+            {
+              "source": "Sun",
+              "weight": 1.58
+            },
+            {
+              "source": "Ketu",
+              "weight": 1.4
+            },
+            {
+              "source": "Rahu",
+              "weight": 1.2
+            },
+            {
+              "source": "Saturn",
+              "weight": 1.13
+            },
+            {
+              "source": "Jupiter",
+              "weight": 0.93
+            },
+            {
+              "source": "Mars",
+              "weight": 0.93
+            },
+            {
+              "source": "Mercury",
+              "weight": 0.77
+            }
+          ],
+          "rules": [
+            "base.home"
+          ]
+        },
+        {
+          "id": "theme.approach",
+          "fromHz": 11.12,
+          "toHz": 8.42,
+          "seconds": 240,
+          "depth": 0.24,
+          "shape": "sine",
+          "jitter": {
+            "pct": 0.05,
+            "every": 3.5
+          },
+          "breath": {
+            "hz": 0.1,
+            "depth": 0.12
+          },
+          "voices": [
+            {
+              "source": "Jupiter",
+              "weight": 1.4
+            },
+            {
+              "source": "Moon",
+              "weight": 0.48
+            }
+          ],
+          "rules": [
+            "set.support.planet"
+          ]
+        },
+        {
+          "id": "theme.hold",
+          "fromHz": 8.42,
+          "toHz": 8.42,
+          "seconds": 360,
+          "depth": 0.24,
+          "shape": "sine",
+          "jitter": {
+            "pct": 0.05,
+            "every": 3.5
+          },
+          "breath": {
+            "hz": 0.1,
+            "depth": 0.12
+          },
+          "voices": [
+            {
+              "source": "Jupiter",
+              "weight": 1.4
+            },
+            {
+              "source": "Moon",
+              "weight": 0.48
+            }
+          ],
+          "rules": [
+            "set.support.planet"
+          ]
+        },
+        {
+          "id": "theme.deepen",
+          "fromHz": 8.42,
+          "toHz": 8.14,
+          "seconds": 300,
+          "depth": 0.24,
+          "shape": "sine",
+          "jitter": {
+            "pct": 0.05,
+            "every": 3.5
+          },
+          "breath": {
+            "hz": 0.1,
+            "depth": 0.12
+          },
+          "voices": [
+            {
+              "source": "Jupiter",
+              "weight": 0.93
+            },
+            {
+              "source": "Moon",
+              "weight": 0.73
+            }
+          ],
+          "rules": [
+            "set.support.planet"
+          ]
+        },
+        {
+          "id": "theme.integrate",
+          "fromHz": 8.14,
+          "toHz": 9.51,
+          "seconds": 240,
+          "depth": 0.24,
+          "shape": "sine",
+          "jitter": {
+            "pct": 0.05,
+            "every": 3
+          },
+          "breath": {
+            "hz": 0.1,
+            "depth": 0.12
+          },
+          "voices": [
+            {
+              "source": "Jupiter",
+              "weight": 0.93
             },
             {
               "source": "Moon",
               "weight": 2.42
+            },
+            {
+              "source": "Venus",
+              "weight": 2.24
             }
           ],
           "rules": [
@@ -1793,7 +1762,7 @@
         ]
       }
     ],
-    "contentHash": "164aa4720636db2306771a28ae7641ef",
+    "contentHash": "6a89a722a50ac6b93f2b6b5c172e4384",
     "genKey": "fixture-sam:1:challenge:1:arc-2.1.0"
   }
 ]

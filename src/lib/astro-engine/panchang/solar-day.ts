@@ -6,6 +6,13 @@ import { CHOGHADIYA_DAY_SEQUENCES, CHOGHADIYA_NIGHT_SEQUENCES, CHOGHADIYA_QUALIT
  * A Vedic day runs from sunrise to the next sunrise at the observer's location.
  * All day-division timings (Choghadiya, Rahu Kalam, Abhijit…) are fractions of that span,
  * so they must be computed from the real local sunrise and sunset — never a fixed 6:00.
+ *
+ * Sunrise convention: astronomy-engine `SearchRiseSet` — the instant the Sun's UPPER LIMB touches
+ * the horizon, with standard atmospheric refraction (34′) and the apparent solar radius, for an
+ * observer at sea level (height 0). This is the "visible sunrise" of Drik panchangs. Jagannatha Hora
+ * and Parashara's Light can also use the disc centre and/or no refraction (a minute or two later);
+ * set them to upper limb + refraction when comparing. Weekday, udaya tithi, Choghadiya and the
+ * upagrahas all use this sunrise.
  */
 export interface SolarDay {
   sunrise: Date;

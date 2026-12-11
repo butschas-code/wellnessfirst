@@ -1,5 +1,6 @@
 import type { ComprehensiveKundliResult, PlanetName } from '../types.ts';
 import { ZODIAC_SIGNS } from '../core/constants.ts';
+import { calculateSolarDay } from '../panchang/solar-day.ts';
 
 /**
  * Additional dasha systems: Yogini (36y), Ashtottari (108y) and Jaimini Chara (sign-based).
@@ -7,6 +8,11 @@ import { ZODIAC_SIGNS } from '../core/constants.ts';
  * sub-period keeps its full classical length.
  */
 
+/**
+ * Dasha year = 365.2425 days (mean Gregorian year). The same length is used for Vimshottari
+ * (predictive/dasha.ts); it matches Jagannatha Hora's default dasha year, so period boundaries agree
+ * with JHora out of the box. (Other conventions: 360-day savana year, 365.2564-day sidereal year.)
+ */
 const MS_PER_YEAR = 365.2425 * 86_400_000;
 const NAK_SPAN = 360 / 27;
 
@@ -97,34 +103,71 @@ const ASHTOTTARI = [
   { label: 'Moon', lord: 'Moon' as PlanetName, years: 15, naks: [9, 10, 11] }, // Magha–U.Phalguni
   { label: 'Mars', lord: 'Mars' as PlanetName, years: 8, naks: [12, 13, 14, 15] }, // Hasta–Vishakha
   { label: 'Mercury', lord: 'Mercury' as PlanetName, years: 17, naks: [16, 17, 18] }, // Anuradha–Mula
-  { label: 'Saturn', lord: 'Saturn' as PlanetName, years: 10, naks: [19, 20, 21] }, // P.Ashadha–Shravana (Abhijit within)
+  { label: 'Saturn', lord: 'Saturn' as PlanetName, years: 10, naks: [19, 20, 21] }, // P.Ashadha, U.Ashadha, Abhijit, Shravana (see below)
   { label: 'Jupiter', lord: 'Jupiter' as PlanetName, years: 19, naks: [22, 23, 24] }, // Dhanishta–P.Bhadrapada
   { label: 'Rahu', lord: 'Rahu' as PlanetName, years: 12, naks: [25, 26, 0, 1] }, // U.Bhadrapada–Bharani
   { label: 'Venus', lord: 'Venus' as PlanetName, years: 21, naks: [2, 3, 4] }, // Krittika–Mrigashira
 ];
 
+/**
+ * Saturn's Ashtottari group has four stars (BPHS 47): Purva Ashadha, Uttara Ashadha, Abhijit and
+ * Shravana. Abhijit spans the 4th pada of Uttara Ashadha plus the first 1/15 of Shravana
+ * (276°40′ – 280°53′20″); U.Ashadha and Shravana are shortened accordingly. Each star carries a quarter
+ * of Saturn's 10 years, traversed in proportion to the Moon's progress through that star.
+ */
+const SATURN_STARS: Array<[number, number]> = [
+  [19 * NAK_SPAN, 20 * NAK_SPAN], // Purva Ashadha
+  [20 * NAK_SPAN, 21 * NAK_SPAN - NAK_SPAN / 4], // Uttara Ashadha, padas 1–3
+  [21 * NAK_SPAN - NAK_SPAN / 4, 21 * NAK_SPAN + NAK_SPAN / 15], // Abhijit
+  [21 * NAK_SPAN + NAK_SPAN / 15, 22 * NAK_SPAN], // Shravana after Abhijit
+];
+
+/** Fraction of the Moon's Ashtottari group already traversed at birth (0..1). */
+export function ashtottariGroupProgress(moonL: number): { groupIdx: number; progress: number } {
+  const L = ((moonL % 360) + 360) % 360;
+  const idx = ASHTOTTARI.findIndex((g) => g.label === 'Saturn');
+  if (L >= SATURN_STARS[0][0] && L < SATURN_STARS[3][1]) {
+    const k = SATURN_STARS.findIndex(([a, b]) => L >= a && L < b);
+    const [a, b] = SATURN_STARS[k];
+    return { groupIdx: idx, progress: (k + (L - a) / (b - a)) / 4 };
+  }
+  const nak = Math.floor(L / NAK_SPAN);
+  const frac = (L - nak * NAK_SPAN) / NAK_SPAN;
+  const gi = ASHTOTTARI.findIndex((g) => g.naks.includes(nak));
+  const g = ASHTOTTARI[gi];
+  return { groupIdx: gi, progress: (g.naks.indexOf(nak) + frac) / g.naks.length };
+}
+
 export function calculateAshtottariDasha(chart: ComprehensiveKundliResult, at: Date = new Date()): DashaSystemResult {
   const moonL = chart.planets.Moon.siderealLongitude;
-  const nak = Math.floor(moonL / NAK_SPAN);
-  const frac = (moonL - nak * NAK_SPAN) / NAK_SPAN;
-  const idx = ASHTOTTARI.findIndex((g) => g.naks.includes(nak));
-  const g = ASHTOTTARI[idx];
-  const k = g.naks.indexOf(nak);
-  const elapsed = g.years * ((k + frac) / g.naks.length);
+  const { groupIdx: idx, progress } = ashtottariGroupProgress(moonL);
+  const elapsed = ASHTOTTARI[idx].years * progress;
   const periods = buildCycle(ASHTOTTARI, 108, idx, elapsed, chart.birthDetails.date, 110);
 
-  // Classical condition: Rahu in a kendra or trikona from the Lagna lord (not in Lagna itself).
+  // Applicability (BPHS 47; Phaladeepika 20): Rahu in a kendra or trikona from the Lagna lord (not in
+  // the Lagna), or birth in Krishna paksha by day / Shukla paksha by night.
   const lagnaLord = chart.ascendant.sign.lord;
   const fromLL = ((chart.planets.Rahu.sign.index - chart.planets[lagnaLord].sign.index + 12) % 12) + 1;
-  const applicable = [1, 4, 5, 7, 9, 10].includes(fromLL) && chart.planets.Rahu.house !== 1;
+  const rahuRule = [1, 4, 5, 7, 9, 10].includes(fromLL) && chart.planets.Rahu.house !== 1;
+  const elong = (((chart.planets.Moon.siderealLongitude - chart.planets.Sun.siderealLongitude) % 360) + 360) % 360;
+  const shukla = elong < 180;
+  const b = chart.birthDetails;
+  const solar = calculateSolarDay(b.date, b.latitude, b.longitude, 'UTC');
+  const dayBirth = b.date >= solar.sunrise && b.date < solar.sunset;
+  const pakshaRule = (!shukla && dayBirth) || (shukla && !dayBirth);
+  const applicable = rahuRule || pakshaRule;
+  const why = [
+    rahuRule ? 'Rahu is in a kendra/trikona from the Lagna lord' : '',
+    pakshaRule ? `birth in ${shukla ? 'Shukla' : 'Krishna'} paksha by ${dayBirth ? 'day' : 'night'}` : '',
+  ].filter(Boolean).join('; ');
   return {
     system: 'Ashtottari',
     periods,
     current: findCurrent(periods, at),
     applicable,
     note: applicable
-      ? 'Applicable: Rahu is in a kendra/trikona from the Lagna lord.'
-      : 'Shown for reference: the classical condition (Rahu in kendra/trikona from the Lagna lord, not in Lagna) is not met.',
+      ? `Applicable: ${why}.`
+      : 'Shown for reference: neither classical condition holds (Rahu in kendra/trikona from the Lagna lord, not in Lagna; or Krishna paksha day / Shukla paksha night birth).',
   };
 }
 
@@ -153,18 +196,23 @@ export function calculateCharaDasha(chart: ComprehensiveKundliResult, at: Date =
     const ls = signOf(lord);
     if (ls === s) return 12;
     const count = SAVYA.has(s) ? ((ls - s + 12) % 12) + 1 : ((s - ls + 12) % 12) + 1;
-    const y = count - 1;
-    return y === 0 ? 12 : y;
+    let y = count - 1;
+    // K.N. Rao: add one year when the lord is exalted, deduct one when it is debilitated.
+    const dig = chart.planets[lord].dignity;
+    if (dig === 'Exalted') y += 1;
+    else if (dig === 'Debilitated') y -= 1;
+    return y;
   };
 
   const direct = SAVYA.has((lagna + 8) % 12); // 9th from Lagna decides the direction
   const order = Array.from({ length: 12 }, (_, i) => (direct ? (lagna + i) % 12 : (lagna - i + 12) % 12));
   const first = order.map((s) => ({ s, y: yearsOf(s) }));
   const second = order.map((s, i) => ({ s, y: 12 - first[i].y })).filter((x) => x.y > 0);
+  const firstNonZero = first.filter((x) => x.y > 0);
 
   const periods: GenericPeriod[] = [];
   let t = chart.birthDetails.date.getTime();
-  for (const { s, y } of [...first, ...second]) {
+  for (const { s, y } of [...firstNonZero, ...second]) {
     const start = t;
     const end = start + y * MS_PER_YEAR;
     const subs: GenericPeriod[] = [];

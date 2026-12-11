@@ -101,12 +101,12 @@ export function calculateDerivedChart(
     somaticGuidance =
       'Your chart indicates your spouse is grounded by ' +
       derivedAscSign.name +
-      ' energy. Support their nervous system by honoring their native pace without imposing your internal calendar.';
+      ' energy. Respect their own pace rather than imposing your calendar on them.';
   } else if (relative === 'First Child') {
     somaticGuidance =
       'Your first child operates from ' +
       derivedAscSign.name +
-      ' vitality. Foster their creative instinct without pressure; their autonomic regulation thrives on open playtime.';
+      ' vitality. Encourage their creativity without pressure, and leave room for open play.';
   } else {
     somaticGuidance = `Family dynamics flow smoothly when ${relative}'s ${derivedAscSign.name} rhythm is respected with spacious communication.`;
   }

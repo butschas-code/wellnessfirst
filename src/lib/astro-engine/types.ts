@@ -133,7 +133,13 @@ export interface HouseInfo {
 export interface DivisionalChartPlacement {
   planet: PlanetName | 'Ascendant';
   sign: ZodiacSignInfo;
+  /** Degree within the varga sign (0..30). */
   harmonicDegree: number;
+  /** Varga longitude (sign·30 + harmonicDegree). */
+  longitude?: number;
+  formattedDegree?: string;
+  /** Same sign in this varga as in the Rasi (D1). */
+  vargottama?: boolean;
 }
 
 export interface DivisionalChart {
@@ -141,6 +147,8 @@ export interface DivisionalChart {
   name: string;
   description: string;
   placements: DivisionalChartPlacement[];
+  /** Degree of the varga Lagna within its sign. */
+  ascendantDegree?: number;
 }
 
 export interface DashaPeriod {
@@ -172,6 +180,15 @@ export interface PanchangResult {
     name: string;
     paksha: 'Shukla' | 'Krishna';
     percentageElapsed: number;
+    /** Instant the tithi ends (Moon − Sun reaches the next multiple of 12°). */
+    endsAt?: Date;
+  };
+  /** Tithi running at local sunrise of this Vedic day; it names the day in the calendar. */
+  udayaTithi?: {
+    number: number;
+    name: string;
+    paksha: 'Shukla' | 'Krishna';
+    at: Date;
   };
   vara: {
     name: string;
@@ -182,14 +199,20 @@ export interface PanchangResult {
     number: number;
     lord: PlanetName;
     pada: number;
+    /** Instant the Moon enters the next nakshatra (next multiple of 13°20′). */
+    endsAt?: Date;
   };
   yoga: {
     name: string;
     number: number;
+    /** Instant Sun + Moon reaches the next multiple of 13°20′. */
+    endsAt?: Date;
   };
   karana: {
     name: string;
     number: number;
+    /** Instant Moon − Sun reaches the next multiple of 6°. */
+    endsAt?: Date;
   };
   muhurats: {
     rahuKalam: { start: string; end: string };
@@ -207,20 +230,40 @@ export interface DoshaAnalysis {
   manglik: {
     isManglik: boolean;
     severity: 'None' | 'Low' | 'Medium' | 'High';
+    /** Uncancelled factors only. */
     factors: string[];
+    /** Each cancelled factor with the rule(s) that cancel it. */
     cancellations: string[];
+    /** Full: every factor stands; Partial: some cancelled; Cancelled: all cancelled. */
+    status?: 'None' | 'Cancelled' | 'Partial' | 'Full';
+    checks?: Array<{ reference: 'Lagna' | 'Moon' | 'Venus'; house: number; cancelledBy: string[] }>;
   };
   sadeSati: {
     isActive: boolean;
     phase: 'None' | 'Rising (1st phase)' | 'Peak (2nd phase)' | 'Setting (3rd phase)';
+    /** Sign of the transiting Saturn. */
     saturnSign: ZodiacSignName;
     moonSign: ZodiacSignName;
     description: string;
+    saturnHouseFromMoon?: number;
+    /** Saturn in the 8th from the Moon. */
+    ashtamaShani?: boolean;
+    /** Saturn in the 4th, 7th or 10th from the Moon. */
+    kantakaShani?: boolean;
+    /** Sade Sati cycle in progress (first ingress into the 12th → final egress from the 2nd). */
+    currentCycle?: { start: Date; end: Date };
+    nextCycle?: { start: Date; end: Date };
   };
   kaalSarp: {
     isKaalSarp: boolean;
+    /** Named type by Rahu's house, e.g. "Anant Kaal Sarp" or "Takshak Kaal Amrita (partial)". */
     type?: string;
     direction?: 'Ascending' | 'Descending';
+    kind?: 'Kaal Sarp' | 'Kaal Amrita';
+    partial?: boolean;
+    rahuHouse?: number;
+    /** Planets lying just outside the axis in a partial yoga. */
+    outside?: PlanetName[];
   };
 }
 
@@ -229,6 +272,19 @@ export interface AshtakootaCategoryScore {
   maxScore: number;
   obtainedScore: number;
   description: string;
+  /** Points from the table before any classical cancellation (only differs when `cancelled`). */
+  rawScore?: number;
+  /** A dosha in this koota is present but cancelled by a classical exception; `obtainedScore` holds the restored points. */
+  cancelled?: boolean;
+  /** Plain-English reason for the cancellation. */
+  cancellationReason?: string;
+}
+
+/** Status of a matching dosha (Nadi, Bhakoot, Manglik). */
+export interface AshtakootaDoshaStatus {
+  present: boolean;
+  cancelled: boolean;
+  reason?: string;
 }
 
 export interface AshtakootaResult {
@@ -245,6 +301,14 @@ export interface AshtakootaResult {
     gana: AshtakootaCategoryScore;
     bhakoot: AshtakootaCategoryScore;
     nadi: AshtakootaCategoryScore;
+  };
+  /** Total before Nadi/Bhakoot cancellations restored their points. */
+  rawTotalScore?: number;
+  doshas?: {
+    nadi: AshtakootaDoshaStatus;
+    bhakoot: AshtakootaDoshaStatus;
+    /** Only when both partners' Manglik status was supplied. */
+    manglik?: AshtakootaDoshaStatus & { bride: boolean; groom: boolean };
   };
 }
 

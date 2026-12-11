@@ -63,28 +63,35 @@ export const POST: APIRoute = async ({ request }) => {
       const { error } = await caller.db.from('astro_profiles').update({ superseded_at: now }).eq('id', current.id);
       if (error) throw error;
     }
-    const { data, error } = await caller.db
-      .from('astro_profiles')
-      .insert({
-        user_id: caller.user.id,
-        ...(current ? { lineage_id: current.lineage_id } : {}),
-        version: current ? current.version + 1 : 1,
-        label,
-        display_name: p.name || null,
-        birth_date: p.birthDate,
-        birth_time: p.isTimeUnknown ? '12:00' : p.birthTime,
-        time_unknown: p.isTimeUnknown,
-        place_name: p.cityName,
-        lat: p.latitude,
-        lon: p.longitude,
-        tz,
-        tz_offset_hours: p.timezone,
-        is_primary: true,
-        consent_at: now,
-        consent_version: CONSENT_VERSION,
-      })
-      .select('*')
-      .single();
+    // How an unusual birth time is read. Sent only when set, so saving keeps working on a database
+    // where the 2026-12-11 migration has not run yet (it is retried without them in that case).
+    const reading = {
+      ...(p.dstChoice === 'later' ? { dst_choice: 'later' } : {}),
+      ...(p.useIST ? { use_ist: true } : {}),
+    };
+    const row = {
+      user_id: caller.user.id,
+      ...(current ? { lineage_id: current.lineage_id } : {}),
+      version: current ? current.version + 1 : 1,
+      label,
+      display_name: p.name || null,
+      birth_date: p.birthDate,
+      birth_time: p.isTimeUnknown ? '12:00' : p.birthTime,
+      time_unknown: p.isTimeUnknown,
+      place_name: p.cityName,
+      lat: p.latitude,
+      lon: p.longitude,
+      tz,
+      tz_offset_hours: p.timezone,
+      is_primary: true,
+      consent_at: now,
+      consent_version: CONSENT_VERSION,
+    };
+    const insert = (r: Record<string, unknown>) => caller.db.from('astro_profiles').insert(r).select('*').single();
+    let { data, error } = await insert({ ...row, ...reading });
+    if (error && Object.keys(reading).length && /dst_choice|use_ist|column/i.test(error.message ?? '')) {
+      ({ data, error } = await insert(row));
+    }
     if (error) {
       // Put the previous version back so the member never ends up without one.
       if (current) await caller.db.from('astro_profiles').update({ superseded_at: null }).eq('id', current.id);

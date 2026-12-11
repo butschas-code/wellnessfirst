@@ -156,7 +156,7 @@ export function buildReading(chart: ComprehensiveKundliResult, now: Date = new D
   };
 
   /* ── Strength of a planet, said once per planet ── */
-  const cancelled = (p: PlanetName) => (chart.extendedYogas ?? []).some((y) => y.name === 'Neechabhanga Raja Yoga' && y.planets[0] === p);
+  const cancelled = (p: PlanetName) => (chart.extendedYogas ?? []).some((y) => y.name.startsWith('Neechabhanga') && y.planets[0] === p);
   const tierOf = (p: PlanetName): Tier => {
     const s = sb[p] as { strengthRatio: number } | undefined;
     return !s ? 'none' : s.strengthRatio >= 1.3 ? 'strong' : s.strengthRatio >= 1 ? 'ok' : 'weak';
@@ -493,7 +493,7 @@ export function buildReading(chart: ComprehensiveKundliResult, now: Date = new D
       group: 'combinations', kicker: 'Combination that asks for care', title: 'Life on one track',
       text: `Your chart is unusually focused: everything pulls between ${area(P.Rahu.house)} on one side and ${area(P.Ketu.house)} on the other. Life can feel channelled along one strong track, with little sideways room. Use the focus, and deliberately build a second interest or support system so one theme doesn’t carry you along.`,
       actions: [],
-      how: `Kaal Sarp (modern classification, not in BPHS): all seven planets hemmed between Rahu (${I.ORD(P.Rahu.house)} house) and Ketu (${I.ORD(P.Ketu.house)} house).`,
+      how: `${chart.doshas.kaalSarp.type ?? 'Kaal Sarp'} (modern classification, not in BPHS): ${chart.doshas.kaalSarp.partial ? `all seven planets hemmed between Rahu (${I.ORD(P.Rahu.house)} house) and Ketu (${I.ORD(P.Ketu.house)} house) except ${joinAnd(chart.doshas.kaalSarp.outside ?? [])}, just outside the axis, so the pattern is partial` : `all seven planets hemmed between Rahu (${I.ORD(P.Rahu.house)} house) and Ketu (${I.ORD(P.Ketu.house)} house)`}.`,
       rank: 3,
     });
   }

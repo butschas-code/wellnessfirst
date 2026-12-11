@@ -83,8 +83,32 @@ export interface KPAnalysis {
   placidusHouse: Record<PlanetName, number>;
   planetKP: Record<PlanetName, KPPosition>;
   significators: KPSignificators[];
-  /** Houses each planet signifies (union of all four levels). */
+  /**
+   * Houses each planet signifies (union of all four levels). Rahu and Ketu also act as agents:
+   * they add the houses of their sign lord and of planets conjoined with them (same sign).
+   */
   planetSignifies: Record<PlanetName, number[]>;
+  /** For Rahu and Ketu: the planets whose significations they carry as agents. */
+  nodeAgents: Record<'Rahu' | 'Ketu', PlanetName[]>;
+}
+
+/**
+ * Ayanamsha already contained in `planets` (tropical − sidereal; both are on the mean equinox in this
+ * engine), falling back to Lahiri.
+ */
+export function planetsAyanamsha(planets: Partial<Record<PlanetName, PlanetPosition>>, date: Date): number {
+  const sun = planets.Sun;
+  if (sun && Number.isFinite(sun.tropicalLongitude) && Number.isFinite(sun.siderealLongitude)) {
+    let a = norm360(sun.tropicalLongitude - sun.siderealLongitude);
+    if (a > 180) a -= 360;
+    return a;
+  }
+  return calculateLahiriAyanamsha(date);
+}
+
+/** Shift that turns longitudes with ayanamsha `from` into KP-ayanamsha longitudes. */
+export function kpShift(date: Date, from: number = calculateLahiriAyanamsha(date)): number {
+  return from - calculateAyanamsha(date, 'KP');
 }
 
 const ALL: PlanetName[] = ['Sun', 'Moon', 'Mars', 'Mercury', 'Jupiter', 'Venus', 'Saturn', 'Rahu', 'Ketu'];
@@ -93,11 +117,13 @@ export function calculateKPAnalysis(
   date: Date,
   latitude: number,
   longitude: number,
-  planets: Record<PlanetName, PlanetPosition>
+  planets: Record<PlanetName, PlanetPosition>,
+  /** Ayanamsha of the incoming planet longitudes; default: read from the planets (tropical − sidereal), else Lahiri. */
+  incomingAyanamsha: number = planetsAyanamsha(planets, date)
 ): KPAnalysis {
-  // KP uses its own ayanamsha; shift the Lahiri-based planet longitudes accordingly.
+  // KP uses its own ayanamsha; shift the incoming planet longitudes accordingly.
   const kpAyan = calculateAyanamsha(date, 'KP');
-  const shift = calculateLahiriAyanamsha(date) - kpAyan;
+  const shift = incomingAyanamsha - kpAyan;
   const cuspL = placidusCusps(date, latitude, longitude, kpAyan);
   const cusps = cuspL.map((l, i) => ({ house: i + 1, longitude: l, sign: ZODIAC_SIGNS[Math.floor(l / 30)].name, kp: calculateKP(l) }));
 
@@ -127,7 +153,7 @@ export function calculateKPAnalysis(
     };
   });
 
-  const planetSignifies = Object.fromEntries(
+  const own = Object.fromEntries(
     ALL.map((p) => [
       p,
       significators
@@ -136,7 +162,19 @@ export function calculateKPAnalysis(
     ])
   ) as Record<PlanetName, number[]>;
 
-  return { ayanamsha: kpAyan, cusps, placidusHouse, planetKP, significators, planetSignifies };
+  // Nodes as agents (Krishnamurti, KP Reader I): Rahu/Ketu give the results of their sign lord and
+  // of the planets conjoined with them, in addition to their own.
+  const signOf = (p: PlanetName) => Math.floor(planetL[p] / 30);
+  const nodeAgents = {} as Record<'Rahu' | 'Ketu', PlanetName[]>;
+  const planetSignifies = { ...own };
+  for (const n of ['Rahu', 'Ketu'] as const) {
+    const lord = ZODIAC_SIGNS[signOf(n)].lord;
+    const conj = ALL.filter((q) => q !== 'Rahu' && q !== 'Ketu' && signOf(q) === signOf(n));
+    nodeAgents[n] = [...new Set<PlanetName>([lord, ...conj])];
+    planetSignifies[n] = [...new Set([...own[n], ...nodeAgents[n].flatMap((q) => own[q])])].sort((a, b) => a - b);
+  }
+
+  return { ayanamsha: kpAyan, cusps, placidusHouse, planetKP, significators, planetSignifies, nodeAgents };
 }
 
 export interface RulingPlanets {
@@ -148,21 +186,45 @@ export interface RulingPlanets {
   moonSignLord: PlanetName;
   moonStarLord: PlanetName;
   moonSubLord: PlanetName;
-  /** De-duplicated, in classical order of strength. */
+  /**
+   * De-duplicated, strongest first, in Krishnamurti's order: Lagna star lord, Lagna sign lord,
+   * Moon star lord, Moon sign lord, day lord. Rahu/Ketu are included (just ahead of the planet they
+   * stand for) when they occupy a ruling planet's sign or are conjoined (same sign) with a ruling
+   * planet — a node represents its sign lord. The Lagna sub lord is appended last as a supplementary
+   * ruler (later KP practice), when not already present.
+   */
   ordered: PlanetName[];
+  /** The nodes added to `ordered`, and the ruling planet each stands for. */
+  nodes: Array<{ node: 'Rahu' | 'Ketu'; represents: PlanetName; reason: 'sign' | 'conjunction' }>;
 }
 
 const WEEKDAY_LORD: PlanetName[] = ['Sun', 'Moon', 'Mars', 'Mercury', 'Jupiter', 'Venus', 'Saturn'];
 
 /** KP ruling planets for a moment and place (day lord is sunrise-based). */
 export function calculateRulingPlanets(at: Date, latitude: number, longitude: number, timeZone = 'UTC'): RulingPlanets {
-  const kpShift = calculateLahiriAyanamsha(at) - calculateAyanamsha(at, 'KP');
   const asc = calculateAscendant(at, latitude, longitude);
-  const moon = calculatePlanetaryPositions(at, asc.sign.index).Moon;
-  const aKP = calculateKP(norm360(asc.siderealLongitude + kpShift));
-  const mKP = calculateKP(norm360(moon.siderealLongitude + kpShift));
+  const pos = calculatePlanetaryPositions(at, asc.sign.index);
+  const shift = kpShift(at, planetsAyanamsha(pos, at));
+  const aKP = calculateKP(norm360(asc.siderealLongitude + kpShift(at)));
+  const mKP = calculateKP(norm360(pos.Moon.siderealLongitude + shift));
   const dayLord = WEEKDAY_LORD[calculateSolarDay(at, latitude, longitude, timeZone).weekday];
-  const ordered = [...new Set<PlanetName>([aKP.subLord, aKP.starLord, aKP.signLord, mKP.starLord, mKP.signLord, dayLord])];
+  const base = [...new Set<PlanetName>([aKP.starLord, aKP.signLord, mKP.starLord, mKP.signLord, dayLord])];
+
+  const signOf = (p: PlanetName) => Math.floor(norm360(pos[p].siderealLongitude + shift) / 30);
+  const nodes: RulingPlanets['nodes'] = [];
+  for (const n of ['Rahu', 'Ketu'] as const) {
+    if (base.includes(n)) continue;
+    const lord = ZODIAC_SIGNS[signOf(n)].lord;
+    if (base.includes(lord)) { nodes.push({ node: n, represents: lord, reason: 'sign' }); continue; }
+    const conj = base.find((r) => r !== 'Rahu' && r !== 'Ketu' && signOf(r) === signOf(n));
+    if (conj) nodes.push({ node: n, represents: conj, reason: 'conjunction' });
+  }
+  const ordered: PlanetName[] = [];
+  for (const r of base) {
+    for (const n of nodes) if (n.represents === r && !ordered.includes(n.node)) ordered.push(n.node);
+    if (!ordered.includes(r)) ordered.push(r);
+  }
+  if (!ordered.includes(aKP.subLord)) ordered.push(aKP.subLord);
   return {
     at,
     dayLord,
@@ -173,5 +235,6 @@ export function calculateRulingPlanets(at: Date, latitude: number, longitude: nu
     moonStarLord: mKP.starLord,
     moonSubLord: mKP.subLord,
     ordered,
+    nodes,
   };
 }

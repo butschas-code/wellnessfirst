@@ -25,6 +25,10 @@ export const BrowserProfileSchema = z.object({
   longitude: z.number().min(-180).max(180),
   timezone: z.number().min(-14).max(14),
   ianaTimezone: z.string().max(64).optional(),
+  /** Clock-change night: which reading of a skipped or repeated local time was meant. */
+  dstChoice: z.enum(['earlier', 'later']).optional(),
+  /** Pre-1955 Bombay / pre-1948 Calcutta: the recorded time is IST, not old local city time. */
+  useIST: z.boolean().optional(),
 });
 export type BrowserProfile = z.infer<typeof BrowserProfileSchema>;
 
@@ -59,6 +63,9 @@ export interface AstroProfileRow {
   lon: number;
   tz: string;
   tz_offset_hours: number | string;
+  /** Added 2026-12-11; absent until that migration has run. */
+  dst_choice?: 'earlier' | 'later' | null;
+  use_ist?: boolean | null;
   ayanamsa: string;
   is_primary: boolean;
   superseded_at: string | null;
@@ -84,6 +91,8 @@ export function rowToBrowserProfile(r: AstroProfileRow): BrowserProfile {
     longitude: r.lon,
     timezone: Number(r.tz_offset_hours),
     ianaTimezone: r.tz,
+    ...(r.dst_choice ? { dstChoice: r.dst_choice } : {}),
+    ...(r.use_ist ? { useIST: true } : {}),
   };
 }
 
@@ -125,6 +134,8 @@ export function sameBirth(a: BrowserProfile, b: BrowserProfile): boolean {
     Math.abs(a.latitude - b.latitude) < 1e-6 &&
     Math.abs(a.longitude - b.longitude) < 1e-6 &&
     Math.abs(a.timezone - b.timezone) < 1e-6 &&
+    (a.dstChoice ?? 'earlier') === (b.dstChoice ?? 'earlier') &&
+    !!a.useIST === !!b.useIST &&
     (a.name ?? '') === (b.name ?? '')
   );
 }

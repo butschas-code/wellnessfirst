@@ -40,7 +40,7 @@ export const PLANET_IN_HOUSE: Record<PlanetName, Record<number, string>> = {
     3: 'Courage and effort are your strengths; you get things done. Take on the challenges others avoid, and aim your competitiveness at goals, not people.',
     4: 'There can be tension at home or restlessness about where you live. Put the energy into improving your home or property, and keep arguments out of the house.',
     5: 'You are competitive and energetic in creative work and with children. Channel it into sport, projects and ventures — but avoid impulsive speculation.',
-    6: 'You beat competition and handle conflict well. Excellent for demanding, competitive work — pick your battles, and watch for injuries and inflammation.',
+    6: 'You beat competition and handle conflict well. Excellent for demanding, competitive work — pick your battles, and pace yourself so you don’t overdo it.',
     7: 'There is passion and friction in partnership: you want a partner with fire, and then have to handle it. Agree on how you argue before you need to.',
     8: 'You face sudden changes and high stakes, and you are brave in a crisis. Be careful with risk, driving and shared money; research and crisis work suit you.',
     9: 'You fight for your beliefs and act on principle. Put that drive into study and travel, and stay open to other views.',

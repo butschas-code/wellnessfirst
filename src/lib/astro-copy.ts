@@ -279,94 +279,33 @@ export const HOURS: Record<string, { label: string; tip: string; tone: HourTone 
 
 export const ASK_LEVEL: Record<'green' | 'amber' | 'red', { label: string; headline: string; body: string }> = {
   green: {
-    label: 'Supportive',
-    headline: 'The timing looks supportive',
-    body: 'Conditions lean towards moving ahead. Still check the practical details — they matter more than timing.',
+    label: 'Leans yes',
+    headline: 'The moment you asked leans towards yes',
+    body: 'Most of what the chart shows points the same way. Still check the practical details — they matter more than timing.',
   },
   amber: {
-    label: 'With care',
-    headline: 'Possible — with some care',
-    body: 'Moving ahead is reasonable once you are clear on the details. Take one small step first and see how it goes.',
+    label: 'Open',
+    headline: 'Possible — but not settled',
+    body: 'The chart shows some support and some resistance. Get clear on the open points, and take one small step before a big one.',
   },
   red: {
-    label: 'Wait a little',
-    headline: 'Worth waiting a little',
-    body: 'The timing suggests a pause. Use it to gather information and settle what is still unclear, then look again in a week or two.',
+    label: 'Leans no',
+    headline: 'The moment you asked leans against it',
+    body: 'More points away than towards. Use the time to gather information or change your approach, rather than pushing now.',
   },
 };
 
-export const ASK_TOPIC: Record<string, { label: string; steps: [string, string, string] }> = {
-  'Travel & Journeys': {
-    label: 'Travel',
-    steps: [
-      'Leave extra time between connections',
-      'Travel during the day where you can',
-      'Keep the first day after arriving light',
-    ],
-  },
-  'Relocation & Sanctuary': {
-    label: 'Moving home',
-    steps: [
-      'Visit at different times of day before committing',
-      'Get the full costs in writing',
-      'Give yourself time to settle in',
-    ],
-  },
-  'Career & Enterprise': {
-    label: 'Work',
-    steps: [
-      'Get the key details in writing',
-      'Speak with the person who actually decides',
-      'Prepare your main points in advance',
-    ],
-  },
-  'Capital & Investment': {
-    label: 'Money',
-    steps: [
-      'Only use money you can afford to set aside',
-      'Read the terms closely, or ask someone you trust',
-      'Don’t decide under time pressure',
-    ],
-  },
-  'Partnership & Alliances': {
-    label: 'Relationships',
-    steps: [
-      'Talk openly about what you each expect',
-      'Agree who does what',
-      'Take it one step at a time',
-    ],
-  },
-  'Health & Vitality': {
-    label: 'Health & energy',
-    steps: [
-      'For health decisions, speak with a doctor or qualified professional',
-      'Keep regular sleep and meal times',
-      'Build in rest before you feel you need it',
-    ],
-  },
-  'Family & Progeny': {
-    label: 'Family',
-    steps: [
-      'Talk it through with the people involved',
-      'Keep routines steady for everyone',
-      'Ask for help where you need it',
-    ],
-  },
-  'General Decision': {
-    label: 'A decision',
-    steps: [
-      'Focus on what you can control',
-      'Write down the pros and cons',
-      'Sleep on it before you commit',
-    ],
-  },
+export const ASK_CONFIDENCE: Record<'clear' | 'moderate' | 'mixed', { label: string; text: string }> = {
+  clear: { label: 'Both methods agree', text: 'Two independent traditional methods point the same way.' },
+  moderate: { label: 'One method is clearer', text: 'One method is clear, the other undecided.' },
+  mixed: { label: 'Methods disagree', text: 'The two methods point different ways — treat this as a genuinely open question.' },
 };
 
 export const ASK_EXAMPLES = [
   'Should I accept the new job offer?',
-  'Is this a good week to travel?',
+  'Will the deal with this client go through?',
   'Should I sign the lease on the new flat?',
-  'Is now a good time to start my own business?',
+  'Will we get back together?',
 ];
 
 export function compatibilityCopy(score: number): { headline: string; body: string; level: DayLevel } {

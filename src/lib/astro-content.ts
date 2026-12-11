@@ -262,6 +262,7 @@ export const YOGA_PLAIN: Record<string, { title: string; use: string }> = {
   'Malavya Yoga': { title: 'Taste and a feel for beauty', use: 'Put your sense of quality into what you make and the spaces you shape.' },
   'Sasa Yoga': { title: 'Staying power', use: 'Play the long game. Patience is your edge when others rush.' },
   'Neechabhanga Raja Yoga': { title: 'Turning setbacks into strengths', use: 'Difficult starts tend to become your biggest assets. Don’t give up early.' },
+  Neechabhanga: { title: 'A weak spot that is repaired', use: 'Something that looks weak at first is backed up by other parts of your chart. Give it time before you judge it.' },
   'Viparita Raja Yoga': { title: 'Strength in a crisis', use: 'You often do your best when things are hard. Stay steady and others will follow.' },
   'Dhana Yoga': { title: 'Building resources over time', use: 'Steady saving and patient effort tend to add up for you.' },
   'Amala Yoga': { title: 'A good name', use: 'Your reputation for doing the right thing opens doors. Protect it.' },
@@ -630,44 +631,6 @@ export const PARENTING_PRINCIPLES = [
   { title: '20 minutes of full attention', text: 'A short daily window without phones or screens builds trust and security.' },
   { title: 'Respect their pace', text: 'Don’t pass your busy schedule on to them. Leave room for free play and exploring.' },
 ];
-
-export const PRASHNA_CATEGORIES = [
-  'Career & Calling',
-  'Financial Flow',
-  'Partnership & Love',
-  'Relocation & Home',
-  'Health & Vitality',
-  'Children & Fertility',
-  'General Guidance',
-] as const;
-
-export const PRASHNA_CATEGORY_LABEL: Record<string, string> = {
-  'Career & Calling': 'Work and career',
-  'Financial Flow': 'Money',
-  'Partnership & Love': 'Love and partnership',
-  'Relocation & Home': 'Home and moving',
-  'Health & Vitality': 'Health and energy',
-  'Children & Fertility': 'Children and family',
-  'General Guidance': 'Something else',
-};
-
-export const PRASHNA_VERDICT: Record<string, { level: 'green' | 'amber' | 'red'; headline: string; text: string }> = {
-  'Favorable / High Manifestation': {
-    level: 'green',
-    headline: 'Things are lining up',
-    text: 'The moment you asked shows forward momentum. Go ahead with clear intentions and clear limits.',
-  },
-  'Constructive with Patience': {
-    level: 'amber',
-    headline: 'Steady progress — don’t force it',
-    text: 'Progress is likely, but at its own pace. Avoid rushing to a conclusion; let it develop.',
-  },
-  'Delayed / Re-evaluation Needed': {
-    level: 'red',
-    headline: 'Pause and review first',
-    text: 'Now isn’t the moment to push. Check the details and agreements, and look at it again in a few weeks.',
-  },
-};
 
 /* ═══════════ Reset plan ═══════════ */
 

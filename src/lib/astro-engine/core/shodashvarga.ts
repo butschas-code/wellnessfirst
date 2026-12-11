@@ -193,8 +193,49 @@ export function getDivisionalSignIndex(
   }
 }
 
+/** Number of parts per sign for the equal-division vargas. */
+const VARGA_PARTS: Record<ShodashvargaId, number> = {
+  D1: 1, D2: 2, D3: 3, D4: 4, D7: 7, D9: 9, D10: 10, D12: 12, D16: 16, D20: 20, D24: 24, D27: 27, D30: 5, D40: 40, D45: 45, D60: 60,
+};
+
+/** Parashara's unequal Trimsamsa segments (start°, length°) for odd and even signs. */
+const D30_ODD: Array<[number, number]> = [[0, 5], [5, 5], [10, 8], [18, 7], [25, 5]];
+const D30_EVEN: Array<[number, number]> = [[0, 5], [5, 7], [12, 8], [20, 5], [25, 5]];
+
+/**
+ * Degree within the varga sign (0..30): the position inside the occupied division, scaled to a
+ * full 30° sign. Equal vargas: (degreeInSign − part·span)·N, i.e. (degreeInSign mod 30/N)·N.
+ * D30: the position inside the unequal segment, scaled from its length to 30°.
+ */
+export function getDivisionalDegree(vargaId: ShodashvargaId, siderealLongitude: number): number {
+  const normalized = ((siderealLongitude % 360) + 360) % 360;
+  const signIndex = Math.floor(normalized / 30) % 12;
+  const deg = normalized - signIndex * 30;
+  if (vargaId === 'D30') {
+    const segs = signIndex % 2 === 0 ? D30_ODD : D30_EVEN;
+    const [start, len] = segs.find(([a, l]) => deg >= a && deg < a + l) ?? segs[segs.length - 1];
+    return Math.min(30, Math.max(0, ((deg - start) / len) * 30));
+  }
+  const n = VARGA_PARTS[vargaId];
+  const span = 30 / n;
+  const part = Math.min(Math.floor(deg / span), n - 1);
+  return Math.min(30, Math.max(0, (deg - part * span) * n));
+}
+
+/** Full varga longitude (0..360): varga sign × 30 + degree within it. */
+export function getDivisionalLongitude(vargaId: ShodashvargaId, siderealLongitude: number): number {
+  return getDivisionalSignIndex(vargaId, siderealLongitude) * 30 + getDivisionalDegree(vargaId, siderealLongitude);
+}
+
+function fmtDeg(d: number): string {
+  const tot = Math.round(d * 3600);
+  const dd = Math.floor(tot / 3600), mm = Math.floor((tot % 3600) / 60), ss = tot % 60;
+  return `${dd}° ${String(mm).padStart(2, '0')}' ${String(ss).padStart(2, '0')}"`;
+}
+
 /**
  * Builds the complete Shodashvarga (16 divisional charts) for the chart.
+ * Each placement carries its varga degree; `vargottama` = same sign as in the Rasi (D1).
  */
 export function calculateAllShodashvarga(
   ascendant: AscendantInfo,
@@ -203,34 +244,34 @@ export function calculateAllShodashvarga(
   const vargas = Object.keys(SHODASHVARGA_META) as ShodashvargaId[];
   const result = {} as Record<ShodashvargaId, DivisionalChart>;
 
+  const place = (vId: ShodashvargaId, planet: PlanetName | 'Ascendant', L: number): DivisionalChartPlacement => {
+    const signIdx = getDivisionalSignIndex(vId, L);
+    const harmonicDegree = getDivisionalDegree(vId, L);
+    return {
+      planet,
+      sign: ZODIAC_SIGNS[signIdx],
+      harmonicDegree,
+      longitude: signIdx * 30 + harmonicDegree,
+      formattedDegree: fmtDeg(harmonicDegree),
+      vargottama: vId !== 'D1' && signIdx === Math.floor((((L % 360) + 360) % 360) / 30) % 12,
+    };
+  };
+
   for (const vId of vargas) {
     const meta = SHODASHVARGA_META[vId];
-    const ascSignIdx = getDivisionalSignIndex(vId, ascendant.siderealLongitude);
-    const placements: DivisionalChartPlacement[] = [
-      {
-        planet: 'Ascendant',
-        sign: ZODIAC_SIGNS[ascSignIdx],
-        harmonicDegree: 0,
-      },
-    ];
-
+    const asc = place(vId, 'Ascendant', ascendant.siderealLongitude);
+    const placements: DivisionalChartPlacement[] = [asc];
     for (const [pName, pos] of Object.entries(planets) as Array<[PlanetName, PlanetPosition]>) {
-      const pSignIdx = getDivisionalSignIndex(vId, pos.siderealLongitude);
-      placements.push({
-        planet: pName,
-        sign: ZODIAC_SIGNS[pSignIdx],
-        harmonicDegree: 0,
-      });
+      placements.push(place(vId, pName, pos.siderealLongitude));
     }
-
     result[vId] = {
       id: vId,
       name: `${meta.name} (${vId})`,
       description: meta.focus,
       placements,
+      ascendantDegree: asc.harmonicDegree,
     };
   }
 
   return result;
 }
-

@@ -1,6 +1,6 @@
 import type { PlanetPosition, AscendantInfo, PlanetName } from '../types.ts';
-import { ZODIAC_SIGNS, DIGNITIES_MAP } from '../core/constants.ts';
-import type { YogaResult } from './yogas.ts';
+import { ZODIAC_SIGNS } from '../core/constants.ts';
+import { evaluateNeechaBhanga, type YogaResult } from './yogas.ts';
 
 /**
  * Extended yoga library (BPHS, Phaladeepika, Saravali) — Raja, Dhana, Parivartana, Nabhasa,
@@ -183,10 +183,11 @@ export function detectExtendedYogas(
       plainUse: 'Things improve as you get older and more experienced. Play the long game.',
     });
   }
-  if ([6, 8, 12].includes(fromMoon('Jupiter')) && !KENDRA.includes(houseOf('Jupiter'))) {
+  // Shakata (Phaladeepika 6.12): Jupiter 6/8/12 from the Moon; cancelled when the Moon is in a kendra from the Lagna.
+  if ([6, 8, 12].includes(fromMoon('Jupiter')) && !KENDRA.includes(houseOf('Moon'))) {
     add({
       name: 'Shakata Yoga', category: 'Chandra', planets: ['Jupiter', 'Moon'], nature: 'challenging',
-      description: `Jupiter ${fromMoon('Jupiter')}th from the Moon (not in a kendra from Lagna).`,
+      description: `Jupiter ${fromMoon('Jupiter')}th from the Moon (Moon not in a kendra from Lagna, so not cancelled).`,
       wellnessMeaning: 'Fortune rises and falls like a cart wheel.',
       plainTitle: 'Ups and downs in fortune',
       plainUse: 'Good and lean phases can alternate. Save in the good times so the quieter ones feel easy.',
@@ -214,35 +215,42 @@ export function detectExtendedYogas(
 
   // ── Classical named yogas ──
   const l1 = lordOf(1);
-  if (planets[l1].dignity === 'Exalted' && KENDRA.includes(houseOf(l1)) && aspects('Jupiter', l1)) {
-    add({ name: 'Chamara Yoga', category: 'Raja', planets: [l1, 'Jupiter'], nature: 'supportive', description: 'Exalted Lagna lord in a kendra aspected by Jupiter.', wellnessMeaning: 'Honour and eloquence.', plainTitle: 'Respect and a way with words', plainUse: 'People listen to you. Use your voice for things that matter.' });
+  // Lagna lord strong: own/exalted/moolatrikona, or Shadbala at or above the required minimum.
+  const l1Strong = strong(l1) || (shadbala?.[l1]?.strengthRatio ?? 0) >= 1;
+  // Chamara (BPHS 36.1): exalted Lagna lord in a kendra, aspected by (or conjunct) Jupiter.
+  if (l1 !== 'Jupiter' && planets[l1].dignity === 'Exalted' && KENDRA.includes(houseOf(l1)) && (aspects('Jupiter', l1) || signOf('Jupiter') === signOf(l1))) {
+    add({ name: 'Chamara Yoga', category: 'Raja', planets: [l1, 'Jupiter'], nature: 'supportive', description: `Exalted Lagna lord in a kendra ${signOf('Jupiter') === signOf(l1) ? 'conjunct' : 'aspected by'} Jupiter.`, wellnessMeaning: 'Honour and eloquence.', plainTitle: 'Respect and a way with words', plainUse: 'People listen to you. Use your voice for things that matter.' });
   }
   const l4 = lordOf(4), l9b = lordOf(9);
-  if (KENDRA.includes(((houseOf(l9b) - houseOf(l4) + 12) % 12) + 1) && (strong(l1) || KENDRA.includes(houseOf(l1)))) {
+  // Kahala (BPHS 36.5): 4th and 9th lords (distinct planets) in mutual kendras, with a strong Lagna lord.
+  if (l4 !== l9b && KENDRA.includes(((houseOf(l9b) - houseOf(l4) + 12) % 12) + 1) && l1Strong) {
     add({ name: 'Kahala Yoga', category: 'Raja', planets: [l4, l9b], nature: 'supportive', description: '4th and 9th lords in mutual kendras with a strong Lagna lord.', wellnessMeaning: 'Courage and initiative.', plainTitle: 'Boldness when it counts', plainUse: 'You can act with courage. Use it to start the things others hesitate over.' });
   }
   const l5 = lordOf(5), l6 = lordOf(6);
-  if (l5 !== l6 && KENDRA.includes(((houseOf(l6) - houseOf(l5) + 12) % 12) + 1) && (strong(l1) || KENDRA.includes(houseOf(l1)))) {
+  if (l5 !== l6 && KENDRA.includes(((houseOf(l6) - houseOf(l5) + 12) % 12) + 1) && l1Strong) {
     add({ name: 'Sankha Yoga', category: 'Benefic', planets: [l5, l6], nature: 'supportive', description: '5th and 6th lords in mutual kendras with a strong Lagna lord.', wellnessMeaning: 'Humane, long-lived, cultured.', plainTitle: 'Kindness and good judgement', plainUse: 'Your fairness is noticed. It builds lasting relationships.' });
   }
-  if (['Mercury', 'Venus'].some((p) => signOf(p as PlanetName) === signOf('Jupiter')) && [2, 5].includes(houseOf('Jupiter'))) {
-    add({ name: 'Kalanidhi Yoga', category: 'Benefic', planets: ['Jupiter'], nature: 'supportive', description: 'Jupiter in the 2nd/5th with Mercury or Venus.', wellnessMeaning: 'Learning, arts and refinement.', plainTitle: 'Talent for learning and the arts', plainUse: 'Study, teaching or creative work tend to suit you and bring rewards.' });
+  // Kalanidhi (BPHS 36.23): Jupiter in the 2nd or 5th, joined or aspected by both Mercury and Venus.
+  const touchesJup = (p: PlanetName) => signOf(p) === signOf('Jupiter') || aspects(p, 'Jupiter');
+  if (touchesJup('Mercury') && touchesJup('Venus') && [2, 5].includes(houseOf('Jupiter'))) {
+    add({ name: 'Kalanidhi Yoga', category: 'Benefic', planets: ['Jupiter', 'Mercury', 'Venus'], nature: 'supportive', description: 'Jupiter in the 2nd/5th joined or aspected by both Mercury and Venus.', wellnessMeaning: 'Learning, arts and refinement.', plainTitle: 'Talent for learning and the arts', plainUse: 'Study, teaching or creative work tend to suit you and bring rewards.' });
   }
   const benKendra = BENEFICS.filter((p) => KENDRA.includes(houseOf(p)));
   if (benKendra.length >= 2 && ![6, 8].some((h) => MALEFICS.some((m) => houseOf(m) === h))) {
     add({ name: 'Parvata Yoga', category: 'Benefic', planets: benKendra, nature: 'supportive', description: 'Benefics in kendras with the 6th and 8th free of malefics.', wellnessMeaning: 'Prosperity and good standing.', plainTitle: 'Steady and well regarded', plainUse: 'You tend to be stable and respected. Build on that foundation.' });
   }
 
-  // ── Neecha Bhanga (cancelled debilitation) ──
-  for (const p of SEVEN) {
-    if (planets[p].dignity !== 'Debilitated') continue;
-    const debLord = ZODIAC_SIGNS[signOf(p)].lord;
-    const exSign = DIGNITIES_MAP[p].exaltation.sign;
-    const exLord = ZODIAC_SIGNS.find((s) => s.name === exSign)!.lord;
-    const inKendra = (q: PlanetName) => KENDRA.includes(houseOf(q)) || KENDRA.includes(fromMoon(q));
-    if (inKendra(debLord) || inKendra(exLord)) {
-      add({ name: 'Neechabhanga Raja Yoga', category: 'Raja', planets: [p, debLord], nature: 'supportive', description: `${p} debilitated, cancelled by ${inKendra(debLord) ? debLord : exLord} in a kendra.`, wellnessMeaning: 'Weakness turned into strength.', plainTitle: 'Turning setbacks into strengths', plainUse: `An area that starts out hard (linked to ${p}) tends to become a real strength over time. Don’t give up early.` });
-    }
+  // ── Neecha Bhanga (cancelled debilitation) — single shared rule set from yogas.ts ──
+  for (const nb of evaluateNeechaBhanga(ascendant, planets)) {
+    if (!nb.cancelled) continue;
+    const p = nb.planet;
+    add({
+      name: nb.rajaYoga ? 'Neechabhanga Raja Yoga' : 'Neechabhanga', category: nb.rajaYoga ? 'Raja' : 'Special',
+      planets: [p, ...nb.cancellers.filter((q) => q !== p)], nature: 'supportive',
+      description: `${p} debilitated, cancelled: ${nb.reasons.join('; ')}.`,
+      wellnessMeaning: 'Weakness turned into strength.', plainTitle: 'Turning setbacks into strengths',
+      plainUse: `An area that starts out hard (linked to ${p}) tends to become a real strength over time. Don’t give up early.`,
+    });
   }
 
   // ── Nabhasa: Sankhya (number of signs occupied by the seven planets) ──
